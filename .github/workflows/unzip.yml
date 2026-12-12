@@ -10,7 +10,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Extract and delete zip files
         run: |
@@ -40,7 +40,7 @@ jobs:
           git commit -m "Unzip project"
           git push
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: '21'}
       - uses: subosito/flutter-action@v2
         with: {channel: stable}
@@ -103,15 +103,21 @@ jobs:
             return 1
           }
           flutter pub get
-          retry flutter build apk --release --build-number=${{ github.run_number }}
-          retry flutter build appbundle --release --build-number=${{ github.run_number }}
+          retry flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }}
+          retry flutter build appbundle --release --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }}
           mkdir out
-          cp build/app/outputs/flutter-apk/app-release.apk out/santur.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk out/santur.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk out/santur-32bit.apk
           cp build/app/outputs/bundle/release/app-release.aab out/santur.aab
 
       - uses: actions/upload-artifact@v7
         with:
           path: out/santur.apk
+          archive: false
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/santur-32bit.apk
           archive: false
 
       - uses: actions/upload-artifact@v7
