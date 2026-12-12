@@ -83,9 +83,17 @@ jobs:
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          # سرور کتابخانه‌ها گاهی خطای 429 می‌دهد؛ تا ۴ بار دوباره تلاش کن
+          retry() {
+            for i in 1 2 3 4; do
+              "$@" && return 0
+              if [ $i -lt 4 ]; then sleep $((i * 90)); fi
+            done
+            return 1
+          }
           flutter pub get
-          flutter build apk --release --build-number=${{ github.run_number }}
-          flutter build appbundle --release --build-number=${{ github.run_number }}
+          retry flutter build apk --release --build-number=${{ github.run_number }}
+          retry flutter build appbundle --release --build-number=${{ github.run_number }}
           mkdir out
           cp build/app/outputs/flutter-apk/app-release.apk out/santur.apk
           cp build/app/outputs/bundle/release/app-release.aab out/santur.aab
