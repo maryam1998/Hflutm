@@ -2,7 +2,6 @@ import 'dart:math';
 import 'dart:typed_data';
 
 const sampleRate = 22050;
-const unit = 60 / 160; // seconds per beat in the output
 const _names = ['دو', 'ر', 'می', 'فا', 'سل', 'لا', 'سی'];
 const _semi = [0, 2, 4, 5, 7, 9, 11];
 
@@ -54,36 +53,65 @@ String transcribe((Float32List, List<double>) args) {
   }
 
   const hop = 512;
-  final out = <String>[];
-  var current = '-';
-  var frames = 0;
-  var last = 0.0;
-  void flush() {
-    if (frames < 3) return;
-    final beats = max(1, (frames * hop / sampleRate / unit).round());
-    if (current != '-' || out.isNotEmpty) {
-      out.add(current);
-      out.addAll(List.filled(beats - 1, '-'));
-    }
-  }
-
-  for (var at = 0; at + 1024 + 276 < x.length; at += hop) {
+  const sec = hop / sampleRate;
+  final count = max(0, (x.length - 1300) ~/ hop);
+  final rms = List<double>.generate(count, (k) {
     var e = 0.0;
-    for (var j = at; j < at + 1024; j++) {
+    for (var j = k * hop; j < k * hop + 1024; j++) {
       e += x[j] * x[j];
     }
-    final rms = sqrt(e / 1024);
-    final m = rms < .01 ? null : _pitch(x, at);
-    final w = m == null ? '-' : word(m);
-    final attack = w != '-' && frames > 4 && rms > last * 1.8;
-    last = rms;
-    if (w != current || attack) {
-      flush();
-      current = w;
-      frames = 0;
-    }
-    frames++;
+    return sqrt(e / 1024);
+  });
+  if (count == 0) return '';
+  final gate = max(.004, rms.reduce(max) * .06);
+  final raw = [for (var k = 0; k < count; k++) rms[k] < gate ? null : _pitch(x, k * hop)];
+  // median of 5 frames removes single-frame pitch errors
+  final labels = List<String>.generate(count, (k) {
+    final near = raw.sublist(max(0, k - 2), min(count, k + 3)).whereType<double>().toList()..sort();
+    return near.length < 3 ? '-' : word(near[near.length ~/ 2]);
+  });
+
+  final notes = <(String, int)>[]; // (note, first frame)
+  for (var k = 0; k < count; k++) {
+    final attack = k > 2 && labels[k] != '-' && rms[k] > rms[k - 2] * 1.6 &&
+        notes.isNotEmpty && k - notes.last.$2 > 5;
+    if (notes.isEmpty || labels[k] != notes.last.$1 || attack) notes.add((labels[k], k));
   }
-  flush();
+  // drop blips shorter than 3 frames and leading silence
+  final ends = [for (var i = 1; i < notes.length; i++) notes[i].$2, count];
+  final kept = <(String, int)>[
+    for (var i = 0; i < notes.length; i++)
+      if (ends[i] - notes[i].$2 >= 3) notes[i]
+  ];
+  while (kept.isNotEmpty && kept.first.$1 == '-') {
+    kept.removeAt(0);
+  }
+  if (kept.isEmpty) return '';
+  final lengths = [
+    for (var i = 0; i < kept.length; i++)
+      ((i + 1 < kept.length ? kept[i + 1].$2 : count) - kept[i].$2) * sec
+  ];
+
+  // tempo: the beat whose quarter-beat grid best fits the note lengths
+  var bpm = 100;
+  var best = double.infinity;
+  for (var t = 60; t <= 160; t++) {
+    var err = 0.0;
+    for (final d in lengths) {
+      final q = d * t / 60 * 4;
+      final diff = q - max(1, q.round());
+      err += diff * diff;
+    }
+    err = err / lengths.length + (t - 100).abs() * .0008;
+    if (err < best) {
+      best = err;
+      bpm = t;
+    }
+  }
+  final out = <String>['=$bpm'];
+  for (var i = 0; i < kept.length; i++) {
+    final b = max(1, (lengths[i] * bpm / 60 * 4).round()) / 4;
+    out.add(b == 1 ? kept[i].$1 : '${kept[i].$1}:$b');
+  }
   return out.join(' ');
 }

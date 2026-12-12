@@ -1,5 +1,8 @@
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:io';
+import 'package:ffmpeg_kit_flutter_new/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new/return_code.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -155,7 +158,7 @@ class _HomeState extends State<Home> {
 
   Future<void> play() async {
     final id = ++run;
-    final beat = (60000 / bpm).round();
+    var quarter = 60000 / bpm;
     var hand = 0;
     Future<void> wait(int ms) => Future.delayed(Duration(milliseconds: ms));
     bool stopped() => !mounted || id != run;
@@ -165,7 +168,14 @@ class _HomeState extends State<Home> {
         .split(RegExp(r'\s+'));
     for (final w in words) {
       if (stopped()) return;
-      final name = w.replaceAll(RegExp(r'[~^+_]'), '').replaceAll('ِ', '');
+      if (w.startsWith('=')) {
+        final t = double.tryParse(w.substring(1));
+        if (t != null && t > 0) quarter = 60000 / t;
+        continue;
+      }
+      final parts = w.split(':');
+      final beat = (quarter * (parts.length > 1 ? double.tryParse(parts[1]) ?? 1 : 1)).round();
+      final name = parts[0].replaceAll(RegExp(r'[~^+_]'), '').replaceAll('ِ', '');
       final n = names.indexOf(name);
       if (n < 0) {
         if (name == '-') await wait(beat);
@@ -199,17 +209,20 @@ class _HomeState extends State<Home> {
 
   Future<void> fromAudio() async {
     final file = await openFile(acceptedTypeGroups: const [
-      XTypeGroup(label: 'audio', extensions: ['mp3', 'wav', 'ogg', 'flac'], mimeTypes: ['audio/*'])
+      XTypeGroup(label: 'audio or video', mimeTypes: ['audio/*', 'video/*'])
     ]);
     if (file == null || !mounted) return;
     run++;
     setState(() => info = 'در حال استخراج نت…');
     try {
-      final source = await SoLoud.instance.loadFile(file.path);
-      final seconds = min(90.0, SoLoud.instance.getLength(source).inMilliseconds / 1000);
-      await SoLoud.instance.disposeSource(source);
-      final samples = await SoLoud.instance.readSamplesFromFile(
-          file.path, (seconds * sampleRate).floor(), endTime: seconds);
+      final raw = File('${Directory.systemTemp.path}/input.f32');
+      final session = await FFmpegKit.executeWithArguments(
+          ['-y', '-i', file.path, '-vn', '-ac', '1', '-ar', '$sampleRate', '-f', 'f32le', raw.path]);
+      if (!ReturnCode.isSuccess(await session.getReturnCode())) {
+        throw 'این فایل صدا ندارد یا قالبش پشتیبانی نمی‌شود';
+      }
+      final samples = (await raw.readAsBytes()).buffer.asFloat32List();
+      await raw.delete();
       final off = [for (var n = 0; n < 7; n++) kooks[kook]![n] ?? 0.0];
       final notes = await compute(transcribe, (samples, off));
       if (!mounted) return;
@@ -217,7 +230,7 @@ class _HomeState extends State<Home> {
         info = notes.isEmpty ? 'نتی تشخیص داده نشد' : 'نت آماده است';
         if (notes.isNotEmpty) {
           text.text = notes;
-          bpm = 160;
+          bpm = double.parse(notes.split(' ').first.substring(1));
         }
       });
       if (notes.isNotEmpty) editNotes();
