@@ -1,8 +1,11 @@
 import 'dart:math';
 import 'dart:typed_data';
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
+import 'transcribe.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -194,6 +197,35 @@ class _HomeState extends State<Home> {
     }
   }
 
+  Future<void> fromAudio() async {
+    final file = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(label: 'audio', extensions: ['mp3', 'wav', 'ogg', 'flac'], mimeTypes: ['audio/*'])
+    ]);
+    if (file == null || !mounted) return;
+    run++;
+    setState(() => info = 'در حال استخراج نت…');
+    try {
+      final source = await SoLoud.instance.loadFile(file.path);
+      final seconds = min(90.0, SoLoud.instance.getLength(source).inMilliseconds / 1000);
+      await SoLoud.instance.disposeSource(source);
+      final samples = await SoLoud.instance.readSamplesFromFile(
+          file.path, (seconds * sampleRate).floor(), endTime: seconds);
+      final off = [for (var n = 0; n < 7; n++) kooks[kook]![n] ?? 0.0];
+      final notes = await compute(transcribe, (samples, off));
+      if (!mounted) return;
+      setState(() {
+        info = notes.isEmpty ? 'نتی تشخیص داده نشد' : 'نت آماده است';
+        if (notes.isNotEmpty) {
+          text.text = notes;
+          bpm = 160;
+        }
+      });
+      if (notes.isNotEmpty) editNotes();
+    } catch (e) {
+      if (mounted) setState(() => info = 'خطا در خواندن فایل: $e');
+    }
+  }
+
   void editNotes() => showDialog(
         context: context,
         builder: (c) => Directionality(
@@ -226,6 +258,7 @@ class _HomeState extends State<Home> {
               ),
               FilterChip(label: const Text('تنظیم کوک'), selected: editing, onSelected: (v) => setState(() => editing = v)),
               TextButton(onPressed: editNotes, child: const Text('نت‌ها')),
+              TextButton(onPressed: fromAudio, child: const Text('آهنگ به نت')),
               IconButton(tooltip: 'پخش', onPressed: play, icon: const Icon(Icons.play_arrow)),
               IconButton(tooltip: 'توقف', onPressed: () => run++, icon: const Icon(Icons.stop)),
               SizedBox(width: 150, child: Slider(value: bpm, min: 40, max: 160, onChanged: (v) => setState(() => bpm = v))),
