@@ -1,0 +1,51 @@
+name: Unzip
+on:
+  push:
+    paths: ['**.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract and delete zip files
+        run: |
+          shopt -s globstar nullglob dotglob
+          for z in **/*.zip; do
+            tmp=$(mktemp -d)
+            unzip -q "$z" -d "$tmp"
+            rm -rf "$tmp/__MACOSX"
+            src="$tmp"
+            items=("$tmp"/*)
+            # اگر همه چیز داخل یک پوشه بود، محتوای همان پوشه را بردار
+            if [ ${#items[@]} -eq 1 ] && [ -f "${items[0]}/pubspec.yaml" ]; then
+              src="${items[0]}"
+            fi
+            # گیت‌هاب اجازه نمی‌دهد ورک‌فلو، فایل ورک‌فلو را تغییر دهد
+            rm -rf "$src/.github" "$src/.git"
+            cp -a "$src"/. .
+            rm "$z"
+          done
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Unzip project"
+          git push
+
+      - name: Build APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f .github/workflows/apk.yml ]; then
+            gh workflow run apk.yml --ref "$GITHUB_REF_NAME"
+          fi
