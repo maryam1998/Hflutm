@@ -109,7 +109,12 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk out/santur.apk
           cp build/app/outputs/bundle/release/app-release.aab out/santur.aab
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: santur
-          path: out/
+          path: out/santur.apk
+          archive: false
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: out/santur.aab
+          archive: false
