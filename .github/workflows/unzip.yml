@@ -41,7 +41,7 @@ jobs:
           git push
 
       - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: '17'}
+        with: {distribution: temurin, java-version: '21'}
       - uses: subosito/flutter-action@v2
         with: {channel: stable}
       - run: flutter create . --platforms=android --project-name santur
