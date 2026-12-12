@@ -1,4 +1,4 @@
-name: Build APK
+name: santur
 on:
   push:
   workflow_dispatch:
@@ -44,10 +44,53 @@ jobs:
         with: {distribution: temurin, java-version: '21'}
       - uses: subosito/flutter-action@v2
         with: {channel: stable}
-      - run: flutter create . --platforms=android --project-name santur
-      - run: flutter pub get
-      - run: flutter build apk --release
+
+      - name: Prepare Android project
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Add KEYSTORE_BASE64 and KEYSTORE_PASSWORD in Settings > Secrets"; exit 1
+          fi
+          flutter create . --platforms=android --org ir.maryam1998 --project-name santur
+          echo "$KEYSTORE_BASE64" | base64 -d > android/app/santur2026.jks
+          python3 - <<'PY'
+          import re
+          p='android/app/build.gradle.kts'
+          s=open(p).read()
+          s=re.sub(r'compileSdk = .*','compileSdk = 36',s)
+          s=re.sub(r'targetSdk = .*','targetSdk = 36',s)
+          sign="""signingConfigs {
+                  create("release") {
+                      storeFile = file("santur2026.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = "santur2026"
+                      keyPassword = System.getenv("KEYSTORE_PASSWORD")
+                  }
+              }
+
+              buildTypes {"""
+          assert 'buildTypes {' in s and 'getByName("debug")' in s
+          s=s.replace('buildTypes {',sign,1).replace('getByName("debug")','getByName("release")')
+          open(p,'w').write(s)
+          m='android/app/src/main/AndroidManifest.xml'
+          t=open(m,encoding='utf-8').read().replace('android:label="santur"','android:label="سنتور"')
+          open(m,'w',encoding='utf-8').write(t)
+          PY
+
+      - name: Build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          flutter pub get
+          flutter build apk --release --build-number=${{ github.run_number }}
+          flutter build appbundle --release --build-number=${{ github.run_number }}
+          mkdir out
+          cp build/app/outputs/flutter-apk/app-release.apk out/santur.apk
+          cp build/app/outputs/bundle/release/app-release.aab out/santur.aab
+
       - uses: actions/upload-artifact@v4
         with:
-          name: santur-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: santur
+          path: out/
