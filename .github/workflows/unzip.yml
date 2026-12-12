@@ -54,7 +54,18 @@ jobs:
             echo "::error::Add KEYSTORE_BASE64 and KEYSTORE_PASSWORD in Settings > Secrets"; exit 1
           fi
           flutter create . --platforms=android --org ir.maryam1998 --project-name santur
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/santur2026.jks
+          echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > android/app/santur2026.jks
+          KS=android/app/santur2026.jks
+          if ! LIST=$(keytool -list -keystore $KS -storepass:env KEYSTORE_PASSWORD 2>&1); then
+            echo "$LIST"
+            echo "::error::رمز اشتباه است یا KEYSTORE_BASE64 ناقص کپی شده"; exit 1
+          fi
+          ALIAS=$(echo "$LIST" | grep PrivateKeyEntry | head -1 | cut -d, -f1)
+          if [ -z "$ALIAS" ]; then echo "::error::در این فایل کلید خصوصی نیست"; exit 1; fi
+          if ! keytool -certreq -alias "$ALIAS" -keystore $KS -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD >/dev/null; then
+            echo "::error::رمز کلید با رمز فایل یکی نیست"; exit 1
+          fi
+          echo "KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
           python3 - <<'PY'
           import re
           p='android/app/build.gradle.kts'
@@ -65,7 +76,7 @@ jobs:
                   create("release") {
                       storeFile = file("santur2026.jks")
                       storePassword = System.getenv("KEYSTORE_PASSWORD")
-                      keyAlias = "santur2026"
+                      keyAlias = System.getenv("KEY_ALIAS")
                       keyPassword = System.getenv("KEYSTORE_PASSWORD")
                   }
               }
