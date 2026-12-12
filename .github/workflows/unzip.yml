@@ -1,15 +1,13 @@
-name: Unzip
+name: Build APK
 on:
   push:
-    paths: ['**.zip']
   workflow_dispatch:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
-  unzip:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,10 +40,14 @@ jobs:
           git commit -m "Unzip project"
           git push
 
-      - name: Build APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [ -f .github/workflows/apk.yml ]; then
-            gh workflow run apk.yml --ref "$GITHUB_REF_NAME"
-          fi
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable}
+      - run: flutter create . --platforms=android --project-name santur
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: santur-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
