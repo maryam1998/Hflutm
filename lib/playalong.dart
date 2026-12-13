@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 import 'main.dart';
 import 'handcam.dart';
+import 'progress.dart';
+import 'package:flutter_soloud/flutter_soloud.dart';
 
 const _sr = 22050;
 
@@ -230,8 +232,8 @@ Report? evaluate(List<Ev> ex, List<(double, double, double)> got) {
 }
 
 class PlayAlongPage extends StatefulWidget {
-  const PlayAlongPage({super.key, required this.text, required this.bpm, required this.strings});
-  final String text;
+  const PlayAlongPage({super.key, required this.text, required this.bpm, required this.strings, this.lesson = 'free'});
+  final String text, lesson;
   final double bpm;
   final List<Str> strings;
   @override
@@ -243,6 +245,12 @@ class _PlayAlongState extends State<PlayAlongPage> {
   final sw = Stopwatch();
   StreamSubscription<Uint8List>? sub;
   double speed = 1;
+  late double tempo = widget.bpm.clamp(40, 200).toDouble();
+  Timer? metro;
+  int bar = 4, beat = 0, takes = 0;
+  AudioSource? click, mine;
+  Uint8List? take;
+  List<Ev> takeOf = [];
   bool drill = false, headphones = false, busy = false;
   int from = 0, run = 0;
   String msg = 'اول اجرای استاد را ببین، بعد نوبت توست.';
@@ -250,7 +258,7 @@ class _PlayAlongState extends State<PlayAlongPage> {
   Ev? rightHand, leftHand;
 
   List<Ev> get pattern {
-    final all = parseNotes(widget.text, widget.bpm, widget.strings, speed);
+    final all = parseNotes(widget.text, tempo, widget.strings, speed);
     if (!drill || all.isEmpty) return all;
     return all.sublist(min(from, max(0, all.length - 8))).take(8).toList();
   }
@@ -259,6 +267,7 @@ class _PlayAlongState extends State<PlayAlongPage> {
   void dispose() {
     run++;
     sub?.cancel();
+    metro?.cancel();
     rec.dispose();
     super.dispose();
   }
@@ -308,7 +317,7 @@ class _PlayAlongState extends State<PlayAlongPage> {
       if (!await wait(id, 1500)) return;
       for (var k = 3; k > 0; k--) {
         setState(() => msg = 'آماده… ${fa(k)}');
-        if (!await wait(id, 60000 / (widget.bpm * speed))) return;
+        if (!await wait(id, 60000 / (tempo * speed))) return;
       }
       final bytes = BytesBuilder();
       final stream = await rec.startStream(const RecordConfig(
@@ -340,6 +349,8 @@ class _PlayAlongState extends State<PlayAlongPage> {
     for (var i = 0; i < x.length; i++) {
       x[i] = data.getInt16(i * 2, Endian.little) / 32768;
     }
+    take = Uint8List.fromList(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+    takeOf = ev;
     final got = await compute(detect, (x, widget.strings.map((s) => s.freq).toSet().toList()));
     if (!mounted || id != run) return;
     final report = evaluate(ev, got);
@@ -347,7 +358,72 @@ class _PlayAlongState extends State<PlayAlongPage> {
       busy = false;
       msg = report == null ? 'صدای سنتور کافی شنیده نشد؛ گوشی را نزدیک‌تر بگذار.' : 'نتیجهٔ تمرین آماده است.';
     });
-    if (report != null) show(report);
+    if (report != null) {
+      if (!drill) {
+        final total = report.items.fold(0, (a, i) => a + i.score);
+        await Progress.save(widget.lesson, (total / report.items.length).round());
+      }
+      if (mounted) show(report);
+    }
+  }
+
+  /// Silent (visual only) while recording without headphones.
+  Future<void> toggleMetro() async {
+    if (metro != null) {
+      setState(() { metro!.cancel(); metro = null; });
+      return;
+    }
+    click ??= await SoLoud.instance.loadMem('click.wav', wav(1760));
+    if (!mounted || metro != null) return;
+    beat = 0;
+    metro = Timer.periodic(Duration(milliseconds: (60000 / (tempo * speed)).round()), (_) {
+      if (sub == null || headphones) {
+        final h = SoLoud.instance.play(click!, volume: beat % bar == 0 ? .8 : .35);
+        Future.delayed(const Duration(milliseconds: 60), () async => SoLoud.instance.stop(await h));
+      }
+      setState(() => beat++);
+    });
+    setState(() {});
+  }
+
+  void retime(VoidCallback change) {
+    final on = metro != null;
+    metro?.cancel();
+    metro = null;
+    setState(change);
+    if (on) toggleMetro();
+  }
+
+  Future<void> playMine() async {
+    final pcm = take!;
+    final d = ByteData(44);
+    void tag(int at, String s) {
+      for (var k = 0; k < 4; k++) {
+        d.setUint8(at + k, s.codeUnitAt(k));
+      }
+    }
+    tag(0, 'RIFF');
+    d.setUint32(4, 36 + pcm.length, Endian.little);
+    tag(8, 'WAVE');
+    tag(12, 'fmt ');
+    d.setUint32(16, 16, Endian.little);
+    d.setUint16(20, 1, Endian.little);
+    d.setUint16(22, 1, Endian.little);
+    d.setUint32(24, _sr, Endian.little);
+    d.setUint32(28, _sr * 2, Endian.little);
+    d.setUint16(32, 2, Endian.little);
+    d.setUint16(34, 16, Endian.little);
+    tag(36, 'data');
+    d.setUint32(40, pcm.length, Endian.little);
+    if (mine != null) await SoLoud.instance.disposeSource(mine!);
+    mine = await SoLoud.instance.loadMem('take${takes++}.wav', Uint8List.fromList([...d.buffer.asUint8List(), ...pcm]));
+    SoLoud.instance.play(mine!);
+  }
+
+  Future<void> playTeacher() async {
+    final id = ++run;
+    setState(() => busy = true);
+    if (await perform(id, takeOf, true)) setState(() => busy = false);
   }
 
   void show(Report r) {
@@ -396,11 +472,24 @@ class _PlayAlongState extends State<PlayAlongPage> {
               FilledButton(onPressed: busy ? null : lesson, child: const Text('شروع')),
               TextButton(onPressed: busy ? () => stop() : null, child: const Text('توقف')),
               TextButton(onPressed: busy ? done : null, child: const Text('تمام شد')),
-              for (final v in [.5, .7, 1.0])
+              for (final v in [.5, .7, 1.0, 1.25])
                 ChoiceChip(
                     label: Text('${(v * 100).round()}٪'),
                     selected: speed == v,
-                    onSelected: busy ? null : (_) => setState(() => speed = v)),
+                    onSelected: busy ? null : (_) => retime(() => speed = v)),
+              FilterChip(
+                  label: Text(metro == null ? 'مترونوم' : 'مترونوم ${fa((beat - 1) % bar + 1)}'),
+                  selected: metro != null,
+                  onSelected: (_) => toggleMetro()),
+              TextButton(onPressed: () => retime(() => bar = bar == 6 ? 2 : bar + 1), child: Text('میزان ${fa(bar)}تایی')),
+              SizedBox(
+                  width: 150,
+                  child: Slider(value: tempo, min: 40, max: 200, onChanged: busy ? null : (v) => retime(() => tempo = v))),
+              Text('${tempo.round()}'),
+              if (take != null && !busy) ...[
+                TextButton(onPressed: playMine, child: const Text('بازپخش من')),
+                TextButton(onPressed: playTeacher, child: const Text('اجرای استاد')),
+              ],
               FilterChip(
                   label: const Text('صدای استاد (فقط با هدفون)'),
                   selected: headphones,

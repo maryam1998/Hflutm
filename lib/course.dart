@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'progress.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 import 'lesson.dart';
@@ -77,28 +80,102 @@ class CoursePage extends StatefulWidget {
 class _CourseState extends State<CoursePage> {
   int at = 0;
   Set<String> done = {};
+  List<Stage> all = stages;
+  Map<int, List> quiz = {}, photos = {};
+  Map<String, int> scores = {};
+  List<String> history = [];
+
+  /// Merges assets/lessons.json, so lessons can be added without code.
+  Future<void> load() async {
+    final list = [...stages];
+    try {
+      final data = jsonDecode(await rootBundle.loadString('assets/lessons.json'));
+      for (final m in data['items']) {
+        var i = m['stage'] as int;
+        if (i >= list.length) {
+          i = list.length;
+          list.add(const Stage('درس تازه', []));
+        }
+        final s = list[i];
+        list[i] = Stage(m['title'] ?? s.title, [...s.points, ...List<String>.from(m['points'] ?? [])],
+            links: [...s.links, ...List<String>.from(m['links'] ?? [])],
+            drills: {...s.drills, ...Map<String, String>.from(m['drills'] ?? {})});
+        (quiz[i] ??= []).addAll(m['quiz'] ?? []);
+        (photos[i] ??= []).addAll(m['photos'] ?? []);
+      }
+    } catch (e) {
+      debugPrint('lessons.json: $e');
+    }
+    final p = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      all = list;
+      done = (p.getStringList('course') ?? []).toSet();
+      history = p.getStringList('history') ?? [];
+      scores = {
+        for (var i = 0; i < list.length; i++)
+          if (p.getInt('score_$i') != null) '$i': p.getInt('score_$i')!
+      };
+    });
+  }
+
+  Future<void> exam() async {
+    final qs = quiz[at] ?? [];
+    final options = [for (final q in qs) (List.from(q).sublist(1)..shuffle())];
+    final picked = List<String?>.filled(qs.length, null);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (c, set) => AlertDialog(
+            scrollable: true,
+            title: const Text('آزمون پایان درس'),
+            content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (var i = 0; i < qs.length; i++) ...[
+                Text(qs[i][0]),
+                Wrap(spacing: 6, children: [
+                  for (final o in options[i])
+                    ChoiceChip(label: Text(o), selected: picked[i] == o, onSelected: (_) => set(() => picked[i] = o)),
+                ]),
+              ],
+            ]),
+            actions: [
+              TextButton(
+                  onPressed: picked.contains(null)
+                      ? null
+                      : () {
+                          final right = [for (var i = 0; i < qs.length; i++) if (picked[i] == qs[i][1]) i].length;
+                          Navigator.pop(c, right >= qs.length * .7);
+                        },
+                  child: const Text('ثبت')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok == null || !mounted) return;
+    final practised = all[at].drills.isEmpty || (scores['$at'] ?? 0) >= 70;
+    if (ok && practised) await toggle(true);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(!ok ? 'درس را مرور کن و دوباره آزمون بده.' : practised ? 'قبول شدی.' : 'آزمون درست بود؛ در یکی از تمرین‌ها به ۷۰٪ برس.')));
+  }
 
   @override
   void initState() {
     super.initState();
-    SharedPreferences.getInstance().then((p) {
-      if (!mounted) return;
-      setState(() {
-        done = (p.getStringList('course') ?? []).toSet();
-        while (at < stages.length - 1 && done.contains('$at')) {
-          at++;
-        }
-      });
-    });
+    load();
   }
 
-  Future<void> toggle() async {
-    setState(() => done.contains('$at') ? done.remove('$at') : done.add('$at'));
+  Future<void> toggle(bool passed) async {
+    setState(() => passed ? done.add('$at') : done.remove('$at'));
     (await SharedPreferences.getInstance()).setStringList('course', done.toList());
   }
 
-  void open(Widget page) => Navigator.push(context,
-      MaterialPageRoute(builder: (_) => Directionality(textDirection: TextDirection.rtl, child: page)));
+  Future<void> open(Widget page) => Navigator.push(context,
+      MaterialPageRoute(builder: (_) => Directionality(textDirection: TextDirection.rtl, child: page)))
+      .then((_) => load());
 
   Widget link(String k) {
     final (label, page) = switch (k) {
@@ -112,20 +189,31 @@ class _CourseState extends State<CoursePage> {
 
   @override
   Widget build(BuildContext context) {
-    final s = stages[at];
+    final s = all[at];
+    final average = scores.isEmpty ? 0 : scores.values.reduce((a, b) => a + b) ~/ scores.length;
     return Scaffold(
       backgroundColor: const Color(0xFF131017),
-      appBar: AppBar(toolbarHeight: 40, title: Text('مسیر آموزش: ${done.length} از ${stages.length}')),
+      appBar: AppBar(toolbarHeight: 40, title: Text('${done.length} از ${all.length} درس | سطح: ${Progress.level(done.length, average)}'), actions: [
+        TextButton(
+            onPressed: () => showDialog(
+                context: context,
+                builder: (c) => SimpleDialog(title: const Text('سابقهٔ تمرین'), children: [
+                      for (final h in history)
+                        Padding(padding: const EdgeInsets.all(6), child: Text('${h.split('|')[0]}  ${h.split('|')[1] == 'free' ? 'تمرین آزاد' : all[int.parse(h.split('|')[1])].title}: ${h.split('|')[2]}٪', textDirection: TextDirection.rtl)),
+                    ])),
+            child: const Text('سابقه')),
+      ]),
       body: SafeArea(
         child: Row(children: [
           SizedBox(
             width: 250,
             child: ListView(children: [
-              for (var i = 0; i < stages.length; i++)
+              for (var i = 0; i < all.length; i++)
                 ListTile(
                   dense: true,
                   selected: i == at,
-                  title: Text('${i + 1}. ${stages[i].title}'),
+                  title: Text('${i + 1}. ${all[i].title}'),
+                  subtitle: scores['$i'] == null ? null : Text('بهترین تمرین: ${scores['$i']}٪'),
                   trailing: done.contains('$i') ? const Icon(Icons.check, size: 18) : null,
                   onTap: () => setState(() => at = i),
                 ),
@@ -135,6 +223,10 @@ class _CourseState extends State<CoursePage> {
           Expanded(
             child: ListView(padding: const EdgeInsets.all(16), children: [
               Text(s.title, style: const TextStyle(fontSize: 22, color: Color(0xFFFFBE33))),
+              for (final f in photos[at] ?? [])
+                Image.asset(f,
+                    height: 220,
+                    errorBuilder: (_, __, ___) => Text('جای عکس واقعی: $f', style: const TextStyle(color: Colors.white54))),
               for (final p in s.points)
                 Padding(
                     padding: const EdgeInsets.only(top: 10),
@@ -144,9 +236,11 @@ class _CourseState extends State<CoursePage> {
                 for (final k in s.links) link(k),
                 for (final d in s.drills.entries)
                   OutlinedButton(
-                      onPressed: () => open(PlayAlongPage(text: d.value, bpm: 70, strings: widget.strings)),
+                      onPressed: () => open(PlayAlongPage(text: d.value, bpm: 70, strings: widget.strings, lesson: '$at')),
                       child: Text('تمرین: ${d.key}')),
-                FilledButton(onPressed: toggle, child: Text(done.contains('$at') ? 'برداشتن تیک' : 'یاد گرفتم')),
+                FilledButton(
+                    onPressed: (quiz[at] ?? []).isEmpty ? () => toggle(true) : exam,
+                    child: Text(done.contains('$at') ? 'قبول شده ✓' : 'آزمون پایان درس')),
               ]),
             ]),
           ),
