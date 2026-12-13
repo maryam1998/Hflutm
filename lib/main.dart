@@ -65,7 +65,7 @@ Rect zone(Str s) {
   final i = s.i;
   final mid = (whiteBridge(i) + yellowBridge(i)) / 2;
   final y = whiteY(i) + (s.r == 0 ? 12 : 0);
-  final a = [mid, whiteBridge(i), leftEnd(i)][s.r];
+  final a = [leftEnd(i), whiteBridge(i), leftEnd(i)][s.r];
   final b = [yellowBridge(i) + 30, mid, whiteBridge(i)][s.r];
   return Rect.fromLTRB(a, y - 15, b, y + 15);
 }
@@ -261,7 +261,7 @@ class _HomeState extends State<Home> {
         resizeToAvoidBottomInset: false,
         body: SafeArea(
           child: Column(children: [
-            Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
               DropdownButton<String>(
                 value: kook,
                 items: [for (final k in kooks.keys) DropdownMenuItem(value: k, child: Text(k))],
@@ -316,13 +316,25 @@ class _HomeState extends State<Home> {
               IconButton(tooltip: 'پخش', onPressed: play, icon: const Icon(Icons.play_arrow)),
               IconButton(tooltip: 'توقف', onPressed: () => run++, icon: const Icon(Icons.stop)),
               SizedBox(width: 150, child: Slider(value: bpm, min: 40, max: 160, onChanged: (v) => setState(() => bpm = v))),
-            ]),
+            ])),
             Text(info),
             Expanded(
+              // crop the empty margins and fill the whole area
               child: FittedBox(
-                child: Listener(
-                  onPointerDown: (e) => tap(e.localPosition),
-                  child: CustomPaint(size: const Size(1080, 399), painter: SanturPainter(active)),
+                fit: BoxFit.fill,
+                child: SizedBox(
+                  width: 980,
+                  height: 355,
+                  child: Stack(children: [
+                    Positioned(
+                      left: -50,
+                      top: -20,
+                      child: Listener(
+                        onPointerDown: (e) => tap(e.localPosition),
+                        child: CustomPaint(size: const Size(1080, 399), painter: SanturPainter(active)),
+                      ),
+                    ),
+                  ]),
                 ),
               ),
             ),
