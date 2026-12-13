@@ -11,6 +11,7 @@ import 'package:flutter_soloud/flutter_soloud.dart';
 import 'transcribe.dart';
 import 'lesson.dart';
 import 'playalong.dart';
+import 'course.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -284,6 +285,21 @@ class _HomeState extends State<Home> {
                                 onPluck: (r, n, [v = 1.0]) =>
                                     pluck(strings.firstWhere((s) => s.r == r && s.n == n), v))))),
                 child: const Text('آموزش سنتور'),
+              ),
+              TextButton(
+                onPressed: () {
+                  run++;
+                  Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => Directionality(
+                              textDirection: TextDirection.rtl,
+                              child: CoursePage(
+                                  strings: strings,
+                                  onPluck: (r, n, [v = 1.0]) =>
+                                      pluck(strings.firstWhere((s) => s.r == r && s.n == n), v)))));
+                },
+                child: const Text('مسیر آموزش'),
               ),
               TextButton(
                 onPressed: () {
