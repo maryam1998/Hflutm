@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
 import 'transcribe.dart';
+import 'lesson.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -272,6 +273,16 @@ class _HomeState extends State<Home> {
               FilterChip(label: const Text('تنظیم کوک'), selected: editing, onSelected: (v) => setState(() => editing = v)),
               TextButton(onPressed: editNotes, child: const Text('نت‌ها')),
               TextButton(onPressed: fromAudio, child: const Text('آهنگ به نت')),
+              TextButton(
+                onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => Directionality(
+                            textDirection: TextDirection.rtl,
+                            child: LessonPage(
+                                onPluck: (r, n) => pluck(strings.firstWhere((s) => s.r == r && s.n == n)))))),
+                child: const Text('آموزش سنتور'),
+              ),
               IconButton(tooltip: 'پخش', onPressed: play, icon: const Icon(Icons.play_arrow)),
               IconButton(tooltip: 'توقف', onPressed: () => run++, icon: const Icon(Icons.stop)),
               SizedBox(width: 150, child: Slider(value: bpm, min: 40, max: 160, onChanged: (v) => setState(() => bpm = v))),
