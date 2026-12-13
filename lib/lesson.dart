@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'techniques.dart';
 
 // ---------------------------------------------------------------------------
 // بخش آموزش سنتور: آموزش تصویری، صوتی و تعاملی نحوه نوازندگی
@@ -547,6 +548,11 @@ class _LessonPageState extends State<LessonPage> with SingleTickerProviderStateM
       MaterialPageRoute(
           builder: (_) => Directionality(textDirection: TextDirection.rtl, child: MotionPage(onPluck: widget.onPluck))));
 
+  void _openTech() => Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (_) => Directionality(textDirection: TextDirection.rtl, child: TechniquePage(onPluck: widget.onPluck))));
+
   void _go(int s) {
     setState(() {
       step = s.clamp(0, _steps.length - 1);
@@ -773,6 +779,11 @@ class _LessonPageState extends State<LessonPage> with SingleTickerProviderStateM
                 onPressed: _openMotion,
                 icon: const Icon(Icons.movie_creation_outlined, size: 18),
                 label: const Text('انیمیشن حرکات'),
+              ),
+              TextButton.icon(
+                onPressed: _openTech,
+                icon: const Icon(Icons.auto_awesome, size: 18),
+                label: const Text('تکنیک‌ها'),
               ),
               Expanded(
                 child: SingleChildScrollView(
