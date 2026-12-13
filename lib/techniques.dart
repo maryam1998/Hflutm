@@ -39,54 +39,101 @@ Offset _unit(Offset v) {
   return d == 0 ? Offset.zero : v / d;
 }
 
-void _limb(Canvas c, Offset a, Offset b, double w1, double w2, Color color) {
-  void pass(Color col, double grow) {
-    final d = b - a;
-    final len = d.distance;
-    if (len < .01) return;
-    final n = Offset(-d.dy, d.dx) / len;
-    final h1 = w1 / 2 + grow, h2 = w2 / 2 + grow;
-    final paint = _fill(col);
-    c.drawCircle(a, h1, paint);
-    c.drawCircle(b, h2, paint);
-    c.drawPath(
-        Path()
-          ..moveTo(a.dx + n.dx * h1, a.dy + n.dy * h1)
-          ..lineTo(b.dx + n.dx * h2, b.dy + n.dy * h2)
-          ..lineTo(b.dx - n.dx * h2, b.dy - n.dy * h2)
-          ..lineTo(a.dx - n.dx * h1, a.dy - n.dy * h1)
-          ..close(),
-        paint);
+/// منحنی ضربه، u=0 لحظه برخورد: جهش فنری، بالا رفتن نرم، فرود سریع
+double _bounce(double u) {
+  if (u < .15) return .55 * sin(u / .15 * pi / 2);
+  if (u < .72) {
+    final k = (u - .15) / .57;
+    return .55 + .45 * k * k * (3 - 2 * k);
   }
-
-  pass(_edge, 1.8);
-  pass(color, 0);
+  final k = ((u - .72) / .28).clamp(0.0, 1.0);
+  return 1 - pow(k, 2.4).toDouble();
 }
 
-void _finger(Canvas c, List<Offset> pts, double w1, double w2) {
-  for (final pass in [0, 1]) {
-    for (var i = 0; i < pts.length - 1; i++) {
-      final t1 = i / (pts.length - 1), t2 = (i + 1) / (pts.length - 1);
-      final d = pts[i + 1] - pts[i];
-      final len = d.distance;
-      if (len < .01) continue;
-      final n = Offset(-d.dy, d.dx) / len;
-      final g = pass == 0 ? 1.8 : 0.0;
-      final h1 = (w1 + (w2 - w1) * t1) / 2 + g, h2 = (w1 + (w2 - w1) * t2) / 2 + g;
-      final paint = _fill(pass == 0 ? _edge : _skin);
-      c.drawCircle(pts[i], h1, paint);
-      c.drawCircle(pts[i + 1], h2, paint);
-      c.drawPath(
-          Path()
-            ..moveTo(pts[i].dx + n.dx * h1, pts[i].dy + n.dy * h1)
-            ..lineTo(pts[i + 1].dx + n.dx * h2, pts[i + 1].dy + n.dy * h2)
-            ..lineTo(pts[i + 1].dx - n.dx * h2, pts[i + 1].dy - n.dy * h2)
-            ..lineTo(pts[i].dx - n.dx * h1, pts[i].dy - n.dy * h1)
-            ..close(),
-          paint);
+/// مضراب: تیغه باریک کمی خمیده، سر نمدی و حلقه جای انگشت اشاره
+void _mallet(Canvas c, Offset g, Offset tip) {
+  final d = _unit(tip - g);
+  var n = Offset(-d.dy, d.dx);
+  if (n.dy > 0 || (n.dy == 0 && n.dx > 0)) n = -n;
+  final len = (tip - g).distance;
+  Offset at(double k, [double up = 0]) => g + d * (len * k) + n * up;
+  void curve(Offset a, Offset m, Offset b, double w, Color col) => c.drawPath(
+      Path()
+        ..moveTo(a.dx, a.dy)
+        ..quadraticBezierTo(m.dx, m.dy, b.dx, b.dy),
+      _stroke(col, w));
+  const dark = Color(0xFF3B1F10);
+  curve(at(0, -4), at(.5, -3), at(.9, 0), 6.5, dark);
+  curve(at(.9, 0), at(1, -2), at(1.02, 9), 6, dark);
+  curve(at(0, -4), at(.5, -3), at(.9, 0), 4.5, _wood);
+  curve(at(.9, 0), at(1, -2), at(1.02, 9), 4, _wood);
+  curve(at(.04, -3), at(.5, -1.5), at(.88, 1), 1, const Color(0x88FFD9A8));
+  c.save();
+  final o = at(.31, -5);
+  c.translate(o.dx, o.dy);
+  c.rotate(atan2(d.dy, d.dx));
+  const ring = Rect.fromLTRB(-13, -9, 13, 11);
+  c.drawOval(ring, _stroke(dark, 5.5));
+  c.drawOval(ring, _stroke(_wood, 3.5));
+  c.restore();
+  curve(at(.99, -2), at(1.01, 1), at(1.02, 7), 7.5, const Color(0xFFF1E8D6));
+}
+
+/// عضو طبیعی با پهلوهای منحنی و سایه‌روشن ملایم
+void _limb(Canvas c, Offset a, Offset b, double w1, double w2, Color color, {Color edge = _edge}) {
+  final v = b - a;
+  if (v.distance < .01) return;
+  final u = v / v.distance, n = Offset(-u.dy, u.dx);
+  final h1 = w1 / 2, h2 = w2 / 2;
+  final a1 = a + n * h1, b1 = b + n * h2, b2 = b - n * h2, a2 = a - n * h1;
+  final c1 = a + v * .3 + n * (h1 * 1.12), c2 = a + v * .75 + n * (h2 * .92);
+  final c3 = a + v * .75 - n * (h2 * .92), c4 = a + v * .3 - n * (h1 * 1.12);
+  final back = b + u * (h2 * 1.25), front = a - u * (h1 * 1.25);
+  final path = Path()
+    ..moveTo(a1.dx, a1.dy)
+    ..cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, b1.dx, b1.dy)
+    ..quadraticBezierTo(back.dx, back.dy, b2.dx, b2.dy)
+    ..cubicTo(c3.dx, c3.dy, c4.dx, c4.dy, a2.dx, a2.dy)
+    ..quadraticBezierTo(front.dx, front.dy, a1.dx, a1.dy)
+    ..close();
+  c.drawPath(path, _fill(color));
+  c.save();
+  c.clipPath(path);
+  final s = n.dy > 0 ? n : -n; // پهلوی پایینی در سایه
+  c.drawLine(a + s * (h1 * .8), b + s * (h2 * .8), _stroke(const Color(0x30501E0A), min(h1, h2) * .8));
+  c.drawLine(a - s * (h1 * .4), b - s * (h2 * .4), _stroke(const Color(0x28FFFFFF), min(h1, h2) * .5));
+  c.restore();
+  c.drawPath(path, _stroke(edge, 1.4));
+}
+
+/// انگشت نرم و باریک‌شونده؛ مفصل‌ها گرد می‌شوند
+void _finger(Canvas c, List<Offset> pts, double w1, double w2, {Color color = _skin, Color edge = _edge}) {
+  var p = pts;
+  for (var r = 0; r < 3; r++) {
+    p = [
+      p.first,
+      for (var i = 0; i + 1 < p.length; i++) ...[_lerp(p[i], p[i + 1], .25), _lerp(p[i], p[i + 1], .75)],
+      p.last
+    ];
+  }
+  double rad(int i) => (w1 + (w2 - w1) * i / (p.length - 1)) / 2;
+  for (final grow in [1.4, 0.0]) {
+    final paint = _fill(grow > 0 ? edge : color);
+    for (var i = 0; i + 1 < p.length; i++) {
+      final steps = max(1, ((p[i + 1] - p[i]).distance / 2).ceil());
+      for (var k = 0; k <= steps; k++) {
+        final t = k / steps;
+        c.drawCircle(_lerp(p[i], p[i + 1], t), rad(i) + (rad(i + 1) - rad(i)) * t + grow, paint);
+      }
     }
   }
+  final shine = Path()..moveTo(p.first.dx, p.first.dy - w1 * .18);
+  for (var i = 1; i < p.length; i++) {
+    shine.lineTo(p[i].dx, p[i].dy - rad(i) * .36);
+  }
+  c.drawPath(shine, _stroke(const Color(0x33FFFFFF), w2 * .3));
 }
+
 
 void _text(Canvas c, String s, Offset at, double fs, Color color, {bool bold = false}) {
   final t = TextPainter(
@@ -495,7 +542,7 @@ class TechPainter extends CustomPainter {
     final e = p < .5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p);
     final a = _at(prev), b = _at(next);
     final v = prev.v + (next.v - prev.v) * p;
-    return _HS(a, _lerp(a, b, e), sin(pi * p) * (.3 + .7 * v) * ts, p, prev.v);
+    return _HS(a, _lerp(a, b, e), _bounce(p) * (.3 + .7 * v) * ts, p, prev.v);
   }
 
   void _hand(Canvas c, int hand, _HS s) {
@@ -519,7 +566,7 @@ class TechPainter extends CustomPainter {
     c.drawCircle(tip + Offset(5 + 16 * s.h, 7 + 20 * s.h), 5, _fill(const Color(0x66000000)));
     _limb(c, e, w, 46, 30, _skin);
     _limb(c, e, e + fd * 150, 54, 50, Color.lerp(_sleeve, col, .55)!);
-    _limb(c, g, tip, 8 + s.h * 2, 4.5, _wood);
+    _mallet(c, g, tip);
     _limb(c, w, p, 36, 28, _skin);
     final perp = Offset(-hd.dy, hd.dx);
     final n1 = Offset(sin(th), cos(th));
