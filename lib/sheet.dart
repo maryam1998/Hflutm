@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -303,8 +305,11 @@ SheetPageData readSheet((Uint8List, int, int) args) {
         .where((d) => d.w >= s * .2 && d.w <= s * .6 && d.h >= s * .2 && d.h <= s * .6)
         .toList();
     heads.sort((a, b) => a.$1.cx.compareTo(b.$1.cx));
+    _Blob? last;
     for (final (b, beats) in heads) {
       final y = b.cy + top;
+      if (last != null && (b.cx - last.cx).abs() < s * .7 && (b.cy - last.cy).abs() < s * .7) continue;
+      last = b;
       // bottom line of the treble staff = می (octave 4)
       final d = 30 + ((st[4].$1 - y) / (s / 2)).round();
       final dotted = dots.any((o) => o.cx - b.cx > s * .85 && o.cx - b.cx < s * 1.8 && (o.cy - b.cy).abs() < s * .7);
@@ -323,6 +328,74 @@ Future<(Uint8List, int, int)> _decode(Uint8List bytes) async {
   return (data!.buffer.asUint8List(), img.width, img.height);
 }
 
+/// .mxl is a zip: return the score xml inside it
+String unzipMxl(Uint8List b) {
+  final v = ByteData.sublistView(b);
+  int u16(int i) => v.getUint16(i, Endian.little);
+  int u32(int i) => v.getUint32(i, Endian.little);
+  var end = b.length - 22;
+  while (end > 0 && u32(end) != 0x06054b50) {
+    end--;
+  }
+  var p = u32(end + 16);
+  for (var k = 0; k < u16(end + 10); k++) {
+    final method = u16(p + 10), size = u32(p + 20), nameLen = u16(p + 28), local = u32(p + 42);
+    final name = utf8.decode(b.sublist(p + 46, p + 46 + nameLen));
+    if (!name.startsWith('META-INF') && (name.endsWith('.xml') || name.endsWith('.musicxml'))) {
+      final from = local + 30 + u16(local + 26) + u16(local + 28);
+      final data = b.sublist(from, from + size);
+      return utf8.decode(method == 0 ? data : ZLibDecoder(raw: true).convert(data));
+    }
+    p += 46 + nameLen + u16(p + 30) + u16(p + 32);
+  }
+  throw const FormatException('فایل mxl نت ندارد');
+}
+
+/// First part of a MusicXML score. x = onset * 100, so equal onsets form a chord.
+List<SheetNote> parseMusicXml(String xml) {
+  String? tag(String s, String t) => RegExp('<$t>([^<]*)</$t>').firstMatch(s)?.group(1)?.trim();
+  final part = RegExp(r'<part\s[^>]*>.*?</part>', dotAll: true).firstMatch(xml)?.group(0);
+  if (part == null) throw const FormatException('MusicXML نامعتبر است');
+  final notes = <SheetNote>[];
+  var divisions = 1.0, start = 0.0;
+  for (final m in RegExp(r'<measure\b.*?</measure>', dotAll: true).allMatches(part)) {
+    var now = start, last = start, end = start;
+    final items = RegExp(r'<(divisions|note|backup|forward)\b[^>]*>(.*?)</\1>', dotAll: true);
+    for (final e in items.allMatches(m.group(0)!)) {
+      final kind = e.group(1)!, body = e.group(2)!;
+      if (kind == 'divisions') {
+        divisions = double.parse(body.trim());
+        continue;
+      }
+      if (body.contains('<grace')) continue;
+      final length = double.parse(tag(body, 'duration') ?? '0') / divisions;
+      if (kind == 'backup') {
+        now -= length;
+        continue;
+      }
+      final at = body.contains('<chord') ? last : now;
+      if (!body.contains('<chord')) {
+        last = now;
+        now += length;
+      }
+      end = max(end, now);
+      final step = tag(body, 'step'), octave = tag(body, 'octave');
+      if (kind != 'note' || step == null || octave == null) continue;
+      if (RegExp(r'<tie\s+type="stop"').hasMatch(body)) continue;
+      notes.add(SheetNote(at * 100, 0, 1, 0, int.parse(octave) * 7 + 'CDEFGAB'.indexOf(step), length));
+    }
+    start = end;
+  }
+  notes.sort((a, b) => a.x.compareTo(b.x));
+  // each note lasts until the next onset
+  var next = start * 100;
+  for (var i = notes.length - 1; i >= 0; i--) {
+    if (i + 1 < notes.length && notes[i + 1].x > notes[i].x) next = notes[i + 1].x;
+    notes[i].beats = max(.125, (next - notes[i].x) / 100);
+  }
+  return notes;
+}
+
 class SheetPlayerPage extends StatefulWidget {
   const SheetPlayerPage({super.key, required this.onPluck, required this.label, required this.bpm});
   final void Function(int r, int n) onPluck;
@@ -339,6 +412,8 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   late double bpm = widget.bpm;
   String info = 'عکس یا PDF نت (کلید سل) را انتخاب کن';
   bool busy = false;
+  bool showNames = true;
+  double zoom = 1;
   int run = 0;
 
   List<SheetNote> get all => [for (final p in pages) ...p.notes];
@@ -359,7 +434,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
 
   Future<void> load() async {
     final file = await openFile(acceptedTypeGroups: const [
-      XTypeGroup(label: 'image or pdf', mimeTypes: ['image/*', 'application/pdf'])
+      XTypeGroup(label: 'score', mimeTypes: ['*/*'])
     ]);
     if (file == null || !mounted) return;
     run++;
@@ -380,7 +455,14 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         if (mounted) setState(() => pages.add(p));
       }
 
-      if (bytes.length > 4 && String.fromCharCodes(bytes.sublist(0, 4)) == '%PDF') {
+      final lower = file.name.toLowerCase();
+      final zipped = bytes.length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B;
+      if (zipped || lower.endsWith('xml')) {
+        final xml = zipped ? unzipMxl(bytes) : utf8.decode(bytes);
+        final tempo = RegExp(r'<sound[^>]*tempo="([0-9.]+)"').firstMatch(xml)?.group(1);
+        if (tempo != null) bpm = double.parse(tempo).clamp(40.0, 160.0);
+        pages.add(SheetPageData(Uint8List(0), 0, 0, parseMusicXml(xml)));
+      } else if (bytes.length > 4 && String.fromCharCodes(bytes.sublist(0, 4)) == '%PDF') {
         await for (final r in Printing.raster(bytes, dpi: 180)) {
           // transparent PDF background is treated as white
           final c = Uint8List.fromList(r.pixels);
@@ -403,6 +485,37 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       info = 'خطا در خواندن فایل: $e';
     }
     if (mounted) setState(() => busy = false);
+  }
+
+  /// Recognized (and corrected) notes as a MusicXML file.
+  Future<void> export() async {
+    const types = {1: '32nd', 2: '16th', 4: 'eighth', 8: 'quarter', 16: 'half', 32: 'whole'};
+    final out = StringBuffer('<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1">'
+        '<part-list><score-part id="P1"><part-name>Santur</part-name></score-part></part-list><part id="P1">');
+    var body = '';
+    var sum = 0, number = 1;
+    final list = groups;
+    for (var i = 0; i < list.length; i++) {
+      final len = max(1, (list[i].map((n) => n.beats).reduce(min) * 8).round());
+      final base = types.keys.lastWhere((t) => t <= len);
+      for (var j = 0; j < list[i].length; j++) {
+        final n = list[i][j];
+        body += '<note>${j > 0 ? '<chord/>' : ''}<pitch><step>${'CDEFGAB'[n.n]}</step><octave>${n.d ~/ 7}</octave></pitch>'
+            '<duration>$len</duration><type>${types[base]}</type>${len * 2 == base * 3 ? '<dot/>' : ''}</note>';
+      }
+      sum += len;
+      if (sum >= 32 || i == list.length - 1) {
+        out.write('<measure number="$number"><attributes>'
+            '${number == 1 ? '<divisions>8</divisions>' : ''}'
+            '<time><beats>$sum</beats><beat-type>32</beat-type></time>'
+            '${number == 1 ? '<clef><sign>G</sign><line>2</line></clef>' : ''}</attributes>$body</measure>');
+        number++;
+        sum = 0;
+        body = '';
+      }
+    }
+    out.write('</part></score-partwise>');
+    await Printing.sharePdf(bytes: Uint8List.fromList(utf8.encode('$out')), filename: 'santur.musicxml');
   }
 
   Future<void> play() async {
@@ -447,20 +560,48 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     super.dispose();
   }
 
-  Widget page(SheetPageData p) => LayoutBuilder(builder: (context, box) {
+  Widget list(SheetPageData p) => Padding(
+        padding: const EdgeInsets.all(8),
+        child: Wrap(spacing: 10, runSpacing: 8, children: [
+          for (final n in p.notes)
+            GestureDetector(
+              key: keys[n] ??= GlobalKey(),
+              onTap: () {
+                run++;
+                setState(() => current = n);
+                widget.onPluck(n.r, n.n);
+              },
+              child: Text(widget.label(n.r, n.n).split(' ').first,
+                  style: TextStyle(
+                      color: n.color,
+                      fontSize: 18 * zoom,
+                      fontWeight: FontWeight.bold,
+                      backgroundColor: n == current ? const Color(0x55FFC107) : null)),
+            ),
+        ]),
+      );
+
+  Widget page(SheetPageData p) => p.w == 0 ? list(p) : LayoutBuilder(builder: (context, box) {
         final k = box.maxWidth / p.w;
         return SizedBox(
           height: p.h * k,
           child: Stack(children: [
             Positioned.fill(child: RawImage(image: p.image, fit: BoxFit.fill)),
-            // colored note heads
+            // colored note heads (tap to select)
             for (final n in p.notes)
               Positioned(
+                key: keys[n] ??= GlobalKey(),
                 left: (n.x - n.s * .65) * k,
                 top: (n.y - n.s * .5) * k,
                 width: n.s * 1.3 * k,
                 height: n.s * k,
-                child: IgnorePointer(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    run++;
+                    setState(() => current = n);
+                    widget.onPluck(n.r, n.n);
+                  },
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: n.color.withAlpha(190),
@@ -470,29 +611,27 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                   ),
                 ),
               ),
-            for (final n in p.notes)
-              Positioned(
-                key: keys[n] ??= GlobalKey(),
-                left: n.x * k - 14,
-                top: (n.y + n.s * .7) * k,
-                width: 28,
-                child: GestureDetector(
-                  onTap: () {
-                    run++;
-                    setState(() => current = n);
-                    widget.onPluck(n.r, n.n);
-                  },
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: n.color,
-                      border: n == current ? Border.all(color: Colors.black, width: 2) : null,
-                    ),
-                    alignment: Alignment.center,
+            // note names: no background, only a thin white glow
+            if (showNames)
+              for (final n in p.notes)
+                Positioned(
+                  left: n.x * k - 20,
+                  top: (n.y + n.s * .5) * k,
+                  width: 40,
+                  child: IgnorePointer(
                     child: Text(widget.label(n.r, n.n).split(' ').first,
-                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: n.color,
+                            height: 1,
+                            fontSize: (n.s * k * 1.2).clamp(8.0, 18.0),
+                            fontWeight: FontWeight.w900,
+                            shadows: const [
+                              Shadow(color: Colors.white, blurRadius: 2),
+                              Shadow(color: Colors.white, blurRadius: 3),
+                            ])),
                   ),
                 ),
-              ),
           ]),
         );
       });
@@ -505,11 +644,18 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: Row(children: [
-                TextButton(onPressed: busy ? null : load, child: const Text('انتخاب عکس / PDF')),
+                TextButton(onPressed: busy ? null : load, child: const Text('باز کردن عکس / PDF / MusicXML')),
+                TextButton(onPressed: busy || all.isEmpty ? null : export, child: const Text('تبدیل به MusicXML')),
                 IconButton(tooltip: 'پخش', onPressed: busy ? null : play, icon: const Icon(Icons.play_arrow)),
                 IconButton(tooltip: 'توقف', onPressed: () => run++, icon: const Icon(Icons.stop)),
                 Text('تمپو ${bpm.round()}'),
                 SizedBox(width: 130, child: Slider(value: bpm, min: 40, max: 160, onChanged: (v) => setState(() => bpm = v))),
+                TextButton(
+                    onPressed: () => setState(() => showNames = !showNames),
+                    child: Text(showNames ? 'پنهان‌کردن نام نت‌ها' : 'نمایش نام نت‌ها')),
+                TextButton(
+                    onPressed: () => setState(() => zoom = zoom >= 3 ? 1 : zoom + .5),
+                    child: Text('بزرگ‌نمایی ${zoom}x')),
                 TextButton(onPressed: () => edit((n) => n.d++), child: const Text('نت بالاتر')),
                 TextButton(onPressed: () => edit((n) => n.d--), child: const Text('نت پایین‌تر')),
                 TextButton(
@@ -540,8 +686,16 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               ]),
             if (busy) const LinearProgressIndicator(),
             Expanded(
-              child: SingleChildScrollView(
-                child: Column(children: [for (final p in pages) page(p)]),
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: box.maxWidth * zoom,
+                      child: Column(children: [for (final p in pages) page(p)]),
+                    ),
+                  ),
+                ),
               ),
             ),
           ]),
