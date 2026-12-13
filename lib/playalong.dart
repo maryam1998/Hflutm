@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:record/record.dart';
 import 'main.dart';
+import 'handcam.dart';
 
 const _sr = 22050;
 
@@ -404,6 +405,15 @@ class _PlayAlongState extends State<PlayAlongPage> {
                   label: const Text('صدای استاد (فقط با هدفون)'),
                   selected: headphones,
                   onSelected: busy ? null : (v) => setState(() => headphones = v)),
+              TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const Directionality(
+                                  textDirection: TextDirection.rtl, child: HandCamPage()))),
+                  child: const Text('دوربین دست‌ها')),
               if (drill)
                 TextButton(
                     onPressed: busy ? null : () => setState(() => drill = false),
