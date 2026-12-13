@@ -419,82 +419,67 @@ class HandPainter extends CustomPainter {
 
 class GripPainter extends CustomPainter {
   GripPainter({required this.variant});
-  final int variant;
+  final int variant; // 0 correct, 1 fist, 2 held near the head
 
   @override
   void paint(Canvas c, Size size) {
     c.save();
     c.scale(size.width / 480, size.height / 300);
     c.clipRect(const Rect.fromLTWH(0, 0, 480, 300));
-    c.drawRect(const Rect.fromLTWH(0, 0, 480, 300), _fill(const Color(0xFF17131C)));
-    c.save();
-    c.translate(250, 160);
-    c.rotate(-0.2);
-    final gx = variant == 2 ? 95.0 : -105.0;
-    final good = variant == 0;
+    c.drawRect(const Rect.fromLTWH(0, 0, 480, 300), _fill(const Color(0xFFC8C4BE)));
 
-    // کف دست
-    _limb(c, Offset(gx - 190, -80), Offset(gx - 45, -40), 84, 62, _skin);
-    // حلقه و کوچک (شل)
-    if (variant != 1) {
-      _finger(c, [Offset(gx - 80, -2), Offset(gx - 72, 38), Offset(gx - 50, 54)], 20, 16, color: _skinShade);
-      _finger(c, [Offset(gx - 100, 6), Offset(gx - 96, 44), Offset(gx - 76, 66)], 18, 14, color: _skinShade);
-    }
-    // مضراب
-    _limb(c, const Offset(-220, 0), const Offset(215, 0), 13, 6, _wood);
-    c.drawCircle(const Offset(-220, 0), 8, _fill(_woodDark));
-    if (variant == 1) {
-      final f = Offset(gx - 28, -2);
-      c.drawCircle(f, 56, _fill(_skin));
-      c.drawCircle(f, 56, _stroke(_bad, 4));
-      for (var i = -2; i <= 1; i++) {
-        c.drawLine(f + Offset(8, i * 16.0 + 8), f + Offset(40, i * 16.0 + 8), _stroke(_skinShade, 3));
+    void chain(List<Offset> p, List<double> r, List<Color> colors) {
+      final shade = Paint()
+        ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors)
+            .createShader(const Rect.fromLTWH(0, 100, 480, 170));
+      final edge = _fill(const Color(0xFF8E5A41));
+      for (final pass in [(1.5, edge), (0.0, shade)]) {
+        for (var i = 0; i + 1 < p.length; i++) {
+          for (var k = 0; k <= 30; k++) {
+            final t = k / 30;
+            c.drawCircle(Offset.lerp(p[i], p[i + 1], t)!, r[i] + (r[i + 1] - r[i]) * t + pass.$1, pass.$2);
+          }
+        }
       }
-      for (var k = 0; k < 10; k++) {
-        final an = k * pi / 5;
-        c.drawLine(f + Offset(cos(an), sin(an)) * 64, f + Offset(cos(an), sin(an)) * 76, _stroke(_bad, 2.5));
-      }
-    } else {
-      // انگشت میانی: تکیه‌گاه زیر مضراب
-      _finger(c, [Offset(gx - 70, -16), Offset(gx - 40, 22), Offset(gx - 4, 27)], 19, 15);
-      // شست: بالشتک روی مضراب از پایین
-      _finger(c, [Offset(gx - 120, 92), Offset(gx - 56, 60), Offset(gx - 14, 26), Offset(gx + 2, 10)], 24, 17);
-      // اشاره: از بالا، بند اول روی مضراب
-      _finger(c, [Offset(gx - 66, -62), Offset(gx - 22, -48), Offset(gx + 2, -24), Offset(gx + 5, -6)], 22, 16);
     }
 
-    final col = good ? _ok : _bad;
-    if (good) {
-      final r = RRect.fromRectAndRadius(const Rect.fromLTRB(-175, -88, -35, 78), const Radius.circular(18));
-      c.drawRRect(r, _stroke(const Color(0x884CD08A), 2));
-      _text(c, 'محل درست گرفتن (حدود یک‌سوم از سر ضخیم)', const Offset(-105, -105), 13, _ok);
-      for (final m in [
-        [1, Offset(gx + 2, 10) + const Offset(26, 18)],
-        [2, Offset(gx + 5, -6) + const Offset(30, -22)],
-        [3, Offset(gx - 4, 27) + const Offset(26, 22)],
-        [4, Offset(gx - 50, 54) + const Offset(-6, 24)],
-      ]) {
-        final at = m[1] as Offset;
-        c.drawCircle(at, 13, _fill(_gold));
-        _text(c, _fa(m[0] as int), at, 15, Colors.black, bold: true);
-      }
-    } else if (variant == 1) {
-      _text(c, 'همه انگشتان مضراب را می‌فشارند', Offset(gx - 28, -112), 14, col, bold: true);
-    } else {
-      _text(c, 'گرفتن از نزدیک سر مضراب', Offset(gx - 10, -75), 14, col, bold: true);
-      _text(c, 'کنترل ضعیف، صدای خشک', Offset(gx - 10, -56), 13, col);
+    const skin = [Color(0xFFF0C3A0), Color(0xFFC58A6A)];
+    const back = [Color(0xFFD3A080), Color(0xFFA87258)];
+    const wood = [Color(0xFF6A3A22), Color(0xFF4A2616)];
+    final dx = variant == 2 ? -170.0 : 0.0;
+    final k = variant == 1 ? 1.35 : 1.0;
+    void part(List<Offset> p, List<double> r, List<Color> colors) =>
+        chain([for (final o in p) o.translate(dx, 0)], [for (final v in r) v * k], colors);
+
+    // palm, little and ring fingers, middle finger under the handle
+    part(const [Offset(520, 215), Offset(440, 185), Offset(405, 170)], const [62, 48, 40], back);
+    part(const [Offset(440, 215), Offset(405, 248), Offset(378, 240)], const [17, 14, 11], back);
+    part(const [Offset(432, 195), Offset(385, 224), Offset(348, 208)], const [19, 15, 11], back);
+    // mallet: thin shaft, curved head with felt, finger loop
+    chain(const [Offset(62, 150), Offset(335, 160)], const [2.2, 3], wood);
+    c.drawArc(const Rect.fromLTRB(318, 138, 358, 182), -2.8, 5.6, false, _stroke(wood[0], 5));
+    chain(const [Offset(62, 150), Offset(48, 138), Offset(42, 122)], const [5, 7, 4], wood);
+    c.drawLine(const Offset(46, 135), const Offset(39, 120), _stroke(const Color(0xFFEDE3CF), 6));
+    // index under the loop, thumb on top
+    part(const [Offset(430, 170), Offset(382, 194), Offset(336, 182)], const [22, 17, 12], skin);
+    part(const [Offset(440, 135), Offset(392, 112), Offset(340, 138)], const [27, 19, 13], skin);
+    c.drawOval(Rect.fromLTRB(336 + dx, 128, 356 + dx, 142), _fill(const Color(0xFFEEC4B2)));
+
+    if (variant != 0) {
+      c.drawCircle(Offset(355 + dx, 165), 75, _stroke(_bad, 3));
     }
-    c.restore();
+    _text(
+        c,
+        ['سبک و آزاد: شست روی مضراب، انگشت‌ها زیر آن', 'مشت نکن', 'خیلی نزدیک سر مضراب نگیر'][variant],
+        const Offset(240, 35),
+        15,
+        variant == 0 ? const Color(0xFF17602F) : const Color(0xFFA51F2D));
     c.restore();
   }
 
   @override
   bool shouldRepaint(GripPainter old) => old.variant != variant;
 }
-
-// ---------------------------------------------------------------------------
-// صفحه آموزش
-// ---------------------------------------------------------------------------
 
 class LessonPage extends StatefulWidget {
   const LessonPage({super.key, required this.onPluck});
@@ -617,8 +602,30 @@ class _LessonPageState extends State<LessonPage> with SingleTickerProviderStateM
 
   Widget _visual() {
     if (step == 1) {
-      // real photo of the correct and wrong grip (pinch to zoom)
-      return InteractiveViewer(maxScale: 4, child: Center(child: Image.asset('assets/media/grip.jpg')));
+      return Column(children: [
+        Row(children: [
+          _chip('درست', grip == 0, () => setState(() => grip = 0)),
+          _chip('مشت‌کردن', grip == 1, () => setState(() => grip = 1)),
+          _chip('نزدیک سر مضراب', grip == 2, () => setState(() => grip = 2)),
+        ]),
+        Expanded(
+          child: Center(
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: grip == 0 ? _ok : _bad, width: 2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: AspectRatio(
+                  aspectRatio: 480 / 300,
+                  child: CustomPaint(painter: GripPainter(variant: grip)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ]);
     }
     if (step == 4) {
       return Column(children: [

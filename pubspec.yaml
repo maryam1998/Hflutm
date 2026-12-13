@@ -18,4 +18,3 @@ flutter:
   uses-material-design: true
   assets:
     - assets/lessons.json
-    - assets/media/
