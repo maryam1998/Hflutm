@@ -86,7 +86,7 @@ jobs:
           s=s.replace('buildTypes {',sign,1).replace('getByName("debug")','getByName("release")')
           open(p,'w').write(s)
           m='android/app/src/main/AndroidManifest.xml'
-          t=open(m,encoding='utf-8').read().replace('android:label="santur"','android:label="سنتور"')
+          t=open(m,encoding='utf-8').read().replace('android:label="santur"','android:label="Santur"')
           open(m,'w',encoding='utf-8').write(t)
           PY
 
