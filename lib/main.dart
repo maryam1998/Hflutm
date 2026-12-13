@@ -12,6 +12,7 @@ import 'transcribe.dart';
 import 'lesson.dart';
 import 'playalong.dart';
 import 'course.dart';
+import 'sheet.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -242,6 +243,25 @@ class _HomeState extends State<Home> {
     }
   }
 
+  Future<void> fromSheet() async {
+    run++;
+    final notes = await Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => Directionality(
+                textDirection: TextDirection.rtl,
+                child: SheetPlayerPage(
+                    bpm: bpm,
+                    label: (r, n) => strings.firstWhere((s) => s.r == r && s.n == n).label,
+                    onPluck: (r, n) => pluck(strings.firstWhere((s) => s.r == r && s.n == n))))));
+    if (notes == null || !mounted) return;
+    setState(() {
+      text.text = notes;
+      bpm = double.parse(notes.split(' ').first.substring(1));
+      info = 'نت آماده است';
+    });
+  }
+
   void editNotes() => showDialog(
         context: context,
         builder: (c) => Directionality(
@@ -275,6 +295,7 @@ class _HomeState extends State<Home> {
               FilterChip(label: const Text('تنظیم کوک'), selected: editing, onSelected: (v) => setState(() => editing = v)),
               TextButton(onPressed: editNotes, child: const Text('نت‌ها')),
               TextButton(onPressed: fromAudio, child: const Text('آهنگ به نت')),
+              TextButton(onPressed: fromSheet, child: const Text('نت به آهنگ')),
               TextButton(
                 onPressed: () => Navigator.push(
                     context,
