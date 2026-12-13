@@ -33,11 +33,11 @@ const stages = [
   Stage('گرفتن مضراب', [
     'مضراب را سبک بین انگشت اشاره و میانه بگیر و شست را از بالا روی آن بگذار.',
     'آن‌قدر محکم بگیر که نیفتد و آن‌قدر آزاد که پس از ضربه برگردد.',
-  ], links: ['hand']),
+  ]),
   Stage('حرکت صحیح مچ و دست', [
     'حرکت اصلی از مچ است؛ بازو و شانه آرام می‌مانند.',
     'مضراب را بالا ببر، رها کن و بگذار از روی سیم برگردد.',
-  ], links: ['hand', 'camera']),
+  ], links: ['camera']),
   Stage('ضربه‌های راست و چپ', [
     'هر دست باید صدایی هم‌اندازه و زمان‌بندی یکسان داشته باشد.',
     'اول هر دست جدا، بعد یکی‌درمیان.',
@@ -225,7 +225,7 @@ class _CourseState extends State<CoursePage> {
               Text(s.title, style: const TextStyle(fontSize: 22, color: Color(0xFFFFBE33))),
               for (final f in photos[at] ?? [])
                 Image.asset(f,
-                    height: 220,
+                    height: 360,
                     errorBuilder: (_, __, ___) => Text('جای عکس واقعی: $f', style: const TextStyle(color: Colors.white54))),
               for (final p in s.points)
                 Padding(

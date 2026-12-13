@@ -617,30 +617,8 @@ class _LessonPageState extends State<LessonPage> with SingleTickerProviderStateM
 
   Widget _visual() {
     if (step == 1) {
-      return Column(children: [
-        Row(children: [
-          _chip('درست', grip == 0, () => setState(() => grip = 0)),
-          _chip('مشت‌کردن', grip == 1, () => setState(() => grip = 1)),
-          _chip('نزدیک سر مضراب', grip == 2, () => setState(() => grip = 2)),
-        ]),
-        Expanded(
-          child: Center(
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: grip == 0 ? _ok : _bad, width: 2),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: AspectRatio(
-                  aspectRatio: 480 / 300,
-                  child: CustomPaint(painter: GripPainter(variant: grip)),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ]);
+      // real photo of the correct and wrong grip (pinch to zoom)
+      return InteractiveViewer(maxScale: 4, child: Center(child: Image.asset('assets/media/grip.jpg')));
     }
     if (step == 4) {
       return Column(children: [
