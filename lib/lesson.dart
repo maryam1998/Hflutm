@@ -142,7 +142,16 @@ void _burst(Canvas c, Offset p) {
 // ---------------------------------------------------------------------------
 
 class HandPainter extends CustomPainter {
-  HandPainter({required this.anim, required this.view, required this.mode, this.fixed, this.notes = true})
+  HandPainter(
+      {required this.anim,
+      required this.view,
+      required this.mode,
+      this.fixed,
+      this.notes = true,
+      this.cycles = 1,
+      this.pivot = false,
+      this.wristMark = false,
+      this.amp = 1})
       : super(repaint: anim);
 
   final Animation<double> anim;
@@ -150,8 +159,12 @@ class HandPainter extends CustomPainter {
   final int mode;
   final double? fixed;
   final bool notes;
+  final int cycles; // تعداد ضربه در یک دور کامل انیمیشن
+  final bool pivot; // آرنج ثابت بماند و فقط مچ بچرخد
+  final bool wristMark; // نمایش زاویه مچ
+  final double amp; // ضریب ارتفاع مضراب (شدت)
 
-  double get _t => fixed ?? anim.value;
+  double get _t => fixed ?? ((anim.value * cycles) % 1.0);
   // 1 = مضراب در بالاترین نقطه، 0 = برخورد با سیم
   double get _lift => 0.5 + 0.5 * cos(2 * pi * _t);
 
@@ -197,11 +210,13 @@ class HandPainter extends CustomPainter {
     c.drawRect(const Rect.fromLTWH(0, 282, 600, 8), _fill(_wood));
     c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(sx - 13, 266, 26, 18), const Radius.circular(4)),
         _fill(const Color(0xFFEDE6D8)));
-    c.drawCircle(const Offset(sx, sy), 3.5, _fill(const Color(0xFFCBC7D1)));
+    final since = _t >= .5 ? _t - .5 : _t + .5; // زمان از لحظه برخورد
+    final vib = 4 * exp(-6 * since) * sin(since * 70);
+    c.drawCircle(Offset(sx, sy + vib), 3.5, _fill(const Color(0xFFCBC7D1)));
     c.drawCircle(const Offset(sx + 46, sy + 8), 2.5, _fill(const Color(0x99CBC7D1)));
     c.drawCircle(const Offset(sx - 46, sy + 8), 2.5, _fill(const Color(0x99CBC7D1)));
 
-    final h0 = tight ? 82.0 : 44.0;
+    final h0 = (tight ? 82.0 : 44.0) * amp;
     final tip = Offset(sx, sy - 3 - h0 * _lift);
     final a = (flat ? 24 : 64) * pi / 180;
     final d = Offset(cos(a), sin(a));
@@ -209,7 +224,9 @@ class HandPainter extends CustomPainter {
     final g = tip - d * len;
     final p = g + d * (len * .32);
     final w = p + Offset(-72, bad1 ? -52 : -16);
-    final e = w + Offset(-175, bad1 ? 46 : -8);
+    final tip0 = Offset(sx, sy - 3 - h0 * .5);
+    final w0 = tip0 - d * len + d * (len * .32) + Offset(-72, bad1 ? -52 : -16);
+    final e = (pivot ? w0 : w) + Offset(-175, bad1 ? 46 : -8);
 
     // ساعد
     final fa = _unit(w - e);
@@ -254,6 +271,11 @@ class HandPainter extends CustomPainter {
     _tag(c, 'مضراب', _lerp(g, tip, .78), _lerp(g, tip, .78) + const Offset(112, -26), flat ? _bad : _ok);
     _tag(c, 'سیم و خرک', tipRef + const Offset(0, 14), const Offset(sx + 104, 322), Colors.white70);
     _text(c, 'زاویه با سطح سنتور', tip + const Offset(-80, 26), 12, Colors.white70);
+    if (wristMark) {
+      final dg = (atan2((p - w).dy, (p - w).dx) - atan2((w - e).dy, (w - e).dx)) * 180 / pi;
+      _text(c, 'زاویه مچ: ${_fa(dg.abs().round())}° ${dg < 0 ? 'رو به بالا' : 'رو به پایین'}', const Offset(450, 32), 15, _gold,
+          bold: true);
+    }
   }
 
   // ----- نمای بالا -----
@@ -379,7 +401,14 @@ class HandPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(HandPainter old) =>
-      old.view != view || old.mode != mode || old.fixed != fixed || old.notes != notes;
+      old.view != view ||
+      old.mode != mode ||
+      old.fixed != fixed ||
+      old.notes != notes ||
+      old.amp != amp ||
+      old.cycles != cycles ||
+      old.pivot != pivot ||
+      old.wristMark != wristMark;
 }
 
 // ---------------------------------------------------------------------------
@@ -470,7 +499,7 @@ class LessonPage extends StatefulWidget {
   const LessonPage({super.key, required this.onPluck});
 
   /// row: 0 سیم زرد، 1 سیم سفید، 2 پشت خرک — note: ۰ تا ۶ (دو تا سی)
-  final void Function(int row, int note) onPluck;
+  final void Function(int row, int note, [double volume]) onPluck;
 
   @override
   State<LessonPage> createState() => _LessonPageState();
@@ -512,6 +541,11 @@ class _LessonPageState extends State<LessonPage> with SingleTickerProviderStateM
       ctl.stop();
     }
   }
+
+  void _openMotion() => Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (_) => Directionality(textDirection: TextDirection.rtl, child: MotionPage(onPluck: widget.onPluck))));
 
   void _go(int s) {
     setState(() {
@@ -734,7 +768,12 @@ class _LessonPageState extends State<LessonPage> with SingleTickerProviderStateM
             Row(children: [
               IconButton(tooltip: 'بازگشت', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_forward)),
               const Text('آموزش سنتور', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(width: 10),
+              const SizedBox(width: 6),
+              TextButton.icon(
+                onPressed: _openMotion,
+                icon: const Icon(Icons.movie_creation_outlined, size: 18),
+                label: const Text('انیمیشن حرکات'),
+              ),
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -768,6 +807,557 @@ class _LessonPageState extends State<LessonPage> with SingleTickerProviderStateM
                           child: const Text('بعدی'),
                         ),
                       ]),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      );
+}
+
+// ---------------------------------------------------------------------------
+// انیمیشن حرکات دست: مچ، ضربه، دو دست، جابه‌جایی، سرعت و شدت
+// ---------------------------------------------------------------------------
+
+const _rc = Color(0xFF4C8DFF); // دست راست
+const _lc = Color(0xFFFF8A4C); // دست چپ
+
+class _Hit {
+  const _Hit(this.beat, this.hand, this.i, this.r, [this.v = 1.0]);
+  final double beat;
+  final int hand; // 0 راست، 1 چپ
+  final int i; // شماره خرک: ۰ پایین تا ۸ بالا
+  final int r; // 0 سیم زرد، 1 سیم سفید، 2 پشت خرک
+  final double v; // قدرت نسبی ضربه
+}
+
+class _Pattern {
+  const _Pattern(this.beats, this.hits);
+  final double beats;
+  final List<_Hit> hits;
+}
+
+final _patterns = <_Pattern>[
+  _Pattern(4, [for (var k = 0; k < 4; k++) _Hit(k + .5, 0, 3, 1)]),
+  _Pattern(4, [for (var k = 0; k < 4; k++) _Hit(k + .5, 0, 3, 1)]),
+  _Pattern(8, [for (var k = 0; k < 8; k++) _Hit(k.toDouble(), k % 2, 4, 1)]),
+  const _Pattern(8, [
+    _Hit(0, 0, 2, 1),
+    _Hit(1, 1, 3, 1),
+    _Hit(2, 0, 4, 1),
+    _Hit(3, 1, 5, 1),
+    _Hit(4, 0, 5, 0),
+    _Hit(5, 1, 4, 0),
+    _Hit(6, 0, 3, 2),
+    _Hit(7, 1, 2, 2),
+  ]),
+  const _Pattern(8, [
+    _Hit(0, 0, 5, 0),
+    _Hit(0, 1, 1, 1, .7),
+    _Hit(1, 0, 6, 0),
+    _Hit(2, 0, 5, 0),
+    _Hit(2, 1, 1, 1, .7),
+    _Hit(3, 0, 4, 0),
+    _Hit(4, 0, 5, 0),
+    _Hit(4, 1, 2, 1, .7),
+    _Hit(5, 0, 6, 0),
+    _Hit(6, 0, 7, 0),
+    _Hit(6, 1, 2, 1, .7),
+    _Hit(7, 0, 6, 0),
+  ]),
+  _Pattern(8, [for (var k = 0; k < 8; k++) _Hit(k.toDouble(), k % 2, 4, 1)]),
+];
+
+class _HS {
+  _HS(this.from, this.pos, this.h, this.p, this.v);
+  final Offset from, pos;
+  final double h, p, v;
+}
+
+/// نمای بالا با هر دو دست؛ مضراب بین سیم‌ها و خرک‌ها جابه‌جا می‌شود
+class TwoHandPainter extends CustomPainter {
+  TwoHandPainter({required this.anim, required this.pat, required this.intensity, required this.bpm})
+      : super(repaint: anim);
+
+  final Animation<double> anim;
+  final _Pattern pat;
+  final double intensity, bpm;
+
+  static const _zx = [370.0, 290.0, 150.0];
+  static Offset _at(_Hit h) => Offset(_zx[h.r], 34.0 + (8 - h.i) * 19);
+
+  _HS _state(int hand, double beat) {
+    final evs = pat.hits.where((e) => e.hand == hand).toList();
+    if (evs.isEmpty) return _HS(const Offset(300, 150), const Offset(300, 150), .3, .5, .6);
+    final ts = (140 / max(bpm, 60.0)).clamp(.5, 1.1).toDouble();
+    var ip = -1;
+    for (var k = 0; k < evs.length; k++) {
+      if (evs[k].beat <= beat) ip = k;
+    }
+    final _Hit prev, next;
+    final double pb, nb;
+    if (ip == -1) {
+      prev = evs.last;
+      pb = prev.beat - pat.beats;
+      next = evs.first;
+      nb = next.beat;
+    } else {
+      prev = evs[ip];
+      pb = prev.beat;
+      if (ip + 1 < evs.length) {
+        next = evs[ip + 1];
+        nb = next.beat;
+      } else {
+        next = evs.first;
+        nb = next.beat + pat.beats;
+      }
+    }
+    final p = ((beat - pb) / (nb - pb)).clamp(0.0, 1.0).toDouble();
+    final e = p < .5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p);
+    final a = _at(prev), b = _at(next);
+    final v = prev.v + (next.v - prev.v) * p;
+    final amp = (.3 + .7 * intensity * v) * ts;
+    return _HS(a, _lerp(a, b, e), sin(pi * p) * amp, p, prev.v);
+  }
+
+  void _hand(Canvas c, int hand, _HS s) {
+    final col = hand == 0 ? _rc : _lc;
+    c.save();
+    var tip = s.pos;
+    if (hand == 1) {
+      c.translate(600, 0);
+      c.scale(-1, 1);
+      tip = Offset(600 - tip.dx, tip.dy);
+    }
+    final th = 82 * pi / 180;
+    final d = Offset(cos(th), -sin(th));
+    final len = 118.0 * (1 + s.h * .06);
+    final g = tip - d * len;
+    final p = g + d * (len * .32);
+    final hd = _unit(const Offset(-.55, -.83));
+    final w = p - hd * 72;
+    const e = Offset(470, 430);
+    final fd = _unit(w - e);
+    c.drawCircle(tip + Offset(5 + 16 * s.h, 7 + 20 * s.h), 5, _fill(const Color(0x66000000)));
+    _limb(c, e, w, 46, 30, _skin);
+    _limb(c, e, e + fd * 150, 54, 50, Color.lerp(_sleeve, col, .55)!);
+    _limb(c, g, tip, 8 + s.h * 2, 4.5, _wood);
+    _limb(c, w, p, 36, 28, _skin);
+    final perp = Offset(-hd.dy, hd.dx);
+    final n1 = Offset(sin(th), cos(th));
+    final aT = _lerp(w, p, .5) + perp * 14;
+    _finger(c, [aT, _lerp(aT, p, .6) + n1 * 2, p + n1 * 6], 16, 12);
+    final bI = _lerp(w, p, .55) - perp * 14;
+    _finger(c, [bI, _lerp(bI, p, .7), p - n1 * 5], 14, 10);
+    for (var k = 0; k < 3; k++) {
+      c.drawCircle(_lerp(w, p, .5) - perp * (24.0 + k * 3), 8.5 - k, _fill(_skinShade));
+    }
+    c.drawCircle(tip, 5.5 + s.h * 3, _fill(col));
+    c.drawCircle(tip, 5.5 + s.h * 3, _stroke(Colors.white, 1.5));
+    c.restore();
+  }
+
+  void _gauge(Canvas c, double x, double h, Color col, String label) {
+    const top = 232.0, hh = 90.0;
+    _text(c, 'ارتفاع', Offset(x, top - 12), 11, Colors.white70);
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 8, top, 16, hh), const Radius.circular(6)),
+        _fill(const Color(0x33FFFFFF)));
+    final f = (h * 1.6).clamp(0.0, 1.0).toDouble() * hh;
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 8, top + hh - f, 16, f), const Radius.circular(6)), _fill(col));
+    _text(c, label, Offset(x, top + hh + 14), 13, col, bold: true);
+  }
+
+  @override
+  void paint(Canvas c, Size size) {
+    final beat = anim.value * pat.beats;
+    c.save();
+    c.scale(size.width / 600, size.height / 360);
+    c.clipRect(const Rect.fromLTWH(0, 0, 600, 360));
+    c.drawRect(const Rect.fromLTWH(0, 0, 600, 360), _fill(_woodDark));
+    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(20, 14, 560, 196), const Radius.circular(10)),
+        _fill(const Color(0xFFB67F50)));
+    c.drawRect(const Rect.fromLTWH(20, 14, 230, 196), _fill(const Color(0x33000000)));
+    c.drawRect(const Rect.fromLTWH(330, 14, 80, 196), _fill(const Color(0x33FFD27A)));
+    for (var j = 0; j < 9; j++) {
+      final y = 34.0 + j * 19;
+      c.drawLine(Offset(30, y), Offset(570, y), _stroke(j % 2 == 0 ? const Color(0xFFCBC7D1) : const Color(0xFFD3A965), 2));
+      c.drawCircle(Offset(250, y), 3.5, _fill(const Color(0xFFEDE6D8)));
+      c.drawCircle(Offset(410, y), 3.5, _fill(const Color(0xFFEDE6D8)));
+      _text(c, _fa(9 - j), Offset(8, y), 10, Colors.white60);
+    }
+    const lab = Color(0xCC2E1A0E);
+    _text(c, 'پشت خرک', const Offset(150, 24), 11, lab);
+    _text(c, 'سفید', const Offset(290, 24), 11, lab);
+    _text(c, 'زرد', const Offset(370, 24), 11, lab);
+
+    // برجسته‌شدن سیمی که تازه زده شده
+    for (final h in pat.hits) {
+      final dt = (beat - h.beat) % pat.beats;
+      if (dt < .45) {
+        final k = 1 - dt / .45;
+        final at = _at(h);
+        c.drawLine(Offset(30, at.dy), Offset(570, at.dy), _stroke(Color.fromRGBO(255, 190, 51, .85 * k), 4));
+      }
+    }
+    final sl = _state(1, beat), sr = _state(0, beat);
+    _hand(c, 1, sl);
+    _hand(c, 0, sr);
+    for (final pair in [[sr, _rc], [sl, _lc]]) {
+      final s = pair[0] as _HS;
+      if (s.p < .3) {
+        final k = 1 - s.p / .3;
+        c.drawCircle(s.from, 8 + s.p * 100, _stroke((pair[1] as Color).withAlpha((200 * k * s.v).round()), 3));
+      }
+    }
+    _gauge(c, 550, sr.h, _rc, 'راست');
+    _gauge(c, 50, sl.h, _lc, 'چپ');
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(TwoHandPainter old) => old.pat != pat || old.intensity != intensity || old.bpm != bpm;
+}
+
+/// خط زمانی ضربه‌ها برای دو دست
+class _TimelinePainter extends CustomPainter {
+  _TimelinePainter(this.anim, this.pat) : super(repaint: anim);
+  final Animation<double> anim;
+  final _Pattern pat;
+
+  @override
+  void paint(Canvas c, Size size) {
+    c.save();
+    c.scale(size.width / 600, size.height / 64);
+    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, 600, 64), const Radius.circular(10)),
+        _fill(const Color(0xFF1D1823)));
+    double x(double b) => 40 + b / pat.beats * 540;
+    for (var hand = 0; hand < 2; hand++) {
+      final y = 20.0 + hand * 26;
+      final col = hand == 0 ? _rc : _lc;
+      c.drawLine(Offset(40, y), Offset(580, y), _stroke(Colors.white24, 1.5));
+      _text(c, hand == 0 ? 'راست' : 'چپ', Offset(20, y), 11, col, bold: true);
+      for (final h in pat.hits.where((e) => e.hand == hand)) {
+        c.drawCircle(Offset(x(h.beat), y), 4 + 4 * h.v, _fill(col));
+      }
+    }
+    for (var b = 0; b < pat.beats; b++) {
+      c.drawLine(Offset(x(b.toDouble()), 6), Offset(x(b.toDouble()), 10), _stroke(Colors.white38, 1));
+    }
+    final px = 40 + anim.value * 540;
+    c.drawLine(Offset(px, 4), Offset(px, 60), _stroke(_gold, 2));
+    c.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TimelinePainter old) => old.pat != pat;
+}
+
+class MotionPage extends StatefulWidget {
+  const MotionPage({super.key, required this.onPluck});
+  final void Function(int row, int note, [double volume]) onPluck;
+
+  @override
+  State<MotionPage> createState() => _MotionPageState();
+}
+
+class _MotionPageState extends State<MotionPage> with SingleTickerProviderStateMixin {
+  static const _names = ['حرکت مچ', 'ضربه به سیم', 'راست و چپ', 'بین سیم‌ها و خرک‌ها', 'هماهنگی دو دست', 'سرعت و شدت'];
+  static const _speeds = [.25, .5, 1.0, 2.0];
+  static const _speedNames = ['۰٫۲۵×', '۰٫۵×', '۱×', '۲×'];
+
+  late final AnimationController ctl;
+  int scen = 0;
+  double speed = 1, bpm = 90, intensity = .7, last = 0;
+  bool playing = true, sound = true, loop = true;
+
+  _Pattern get _pat => _patterns[scen];
+
+  @override
+  void initState() {
+    super.initState();
+    ctl = AnimationController(vsync: this, duration: const Duration(seconds: 3))
+      ..addListener(_tick)
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed && !loop && mounted) setState(() => playing = false);
+      });
+    _apply();
+  }
+
+  @override
+  void dispose() {
+    ctl.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final ms = (_pat.beats * 60000 / bpm / speed).round();
+    ctl.duration = Duration(milliseconds: ms);
+    if (playing) {
+      if (loop) {
+        ctl.repeat();
+      } else {
+        ctl.forward(from: ctl.value >= 1 ? 0 : ctl.value);
+      }
+    } else {
+      ctl.stop();
+    }
+  }
+
+  void _tick() {
+    final v = ctl.value;
+    if (playing && sound) {
+      final pb = last * _pat.beats, nb = v * _pat.beats;
+      for (final h in _pat.hits) {
+        final hit = v >= last ? (pb < h.beat && h.beat <= nb) : (h.beat > pb || h.beat <= nb);
+        if (hit) {
+          widget.onPluck(h.r, (h.i + 2) % 7, (0.25 + 0.75 * intensity * h.v).clamp(0.0, 1.0).toDouble());
+        }
+      }
+    }
+    last = v;
+  }
+
+  void _restart() {
+    ctl.value = 0;
+    last = 0;
+    setState(() => playing = true);
+    _apply();
+  }
+
+  void _toggle() {
+    setState(() => playing = !playing);
+    if (playing && ctl.value >= 1) {
+      ctl.value = 0;
+      last = 0;
+    }
+    _apply();
+  }
+
+  void _pick(int i) {
+    setState(() => scen = i);
+    ctl.value = 0;
+    last = 0;
+    _apply();
+  }
+
+  Widget _frame(Widget child, {Color border = Colors.white24}) => Container(
+        decoration: BoxDecoration(border: Border.all(color: border, width: 2), borderRadius: BorderRadius.circular(12)),
+        child: ClipRRect(borderRadius: BorderRadius.circular(10), child: child),
+      );
+
+  Widget _side(int view, {bool notes = false}) => _frame(AspectRatio(
+        aspectRatio: 600 / 360,
+        child: CustomPaint(
+          painter: HandPainter(
+              anim: ctl, view: view, mode: 0, cycles: 4, pivot: true, notes: notes, amp: .4 + intensity * .9, wristMark: view == 2 && scen == 0),
+        ),
+      ));
+
+  Widget _scene() {
+    if (scen == 0) return _side(2, notes: true);
+    if (scen == 1) {
+      return Row(children: [
+        Expanded(
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const Text('نمای کنار', style: TextStyle(fontSize: 12)),
+          Flexible(child: _side(2)),
+        ])),
+        const SizedBox(width: 6),
+        Expanded(
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const Text('نمای بالا', style: TextStyle(fontSize: 12)),
+          Flexible(child: _side(0)),
+        ])),
+      ]);
+    }
+    return _frame(AspectRatio(
+      aspectRatio: 600 / 360,
+      child: CustomPaint(painter: TwoHandPainter(anim: ctl, pat: _pat, intensity: intensity, bpm: bpm)),
+    ));
+  }
+
+  Widget _h(String s) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(s, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: _gold)),
+      );
+
+  Widget _b(String s, {String mark = '•', Color color = Colors.white}) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$mark ', style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+          Expanded(child: Text(s, style: const TextStyle(fontSize: 14, height: 1.5))),
+        ]),
+      );
+
+  List<Widget> _text() {
+    switch (scen) {
+      case 0:
+        return [
+          _h('حرکت بالا و پایین مچ'),
+          _b('آرنج و ساعد تقریباً ثابت‌اند؛ مچ مثل لولا بالا و پایین می‌رود.'),
+          _b('زاویه مچ را بالای تصویر ببینید: دامنه کم است و مچ شل می‌ماند.'),
+          _b('حرکت پیوسته و رفت‌وبرگشتی است؛ مضراب روی سیم نمی‌ماند.'),
+          _b('ابتدا با سرعت ۰٫۲۵× ببینید و همراهش با دست خالی تمرین کنید.', mark: '←', color: _gold),
+        ];
+      case 1:
+        return [
+          _h('نحوه ضربه زدن به سیم'),
+          _b('چهار مرحله: ۱) بالا رفتن با مچ  ۲) فرود  ۳) برخورد  ۴) جهش فوری.'),
+          _b('در نمای کنار، لرزش سیم بعد از برخورد دیده می‌شود.'),
+          _b('در نمای بالا، حلقه‌ی زرد لحظه‌ی برخورد را نشان می‌دهد.'),
+          _b('با نوار زمان، تصویر را روی لحظه‌ی برخورد نگه دارید.', mark: '←', color: _gold),
+        ];
+      case 2:
+        return [
+          _h('حرکت متناوب دست راست و چپ'),
+          _b('دو دست به‌نوبت روی یک سیم می‌زنند: راست، چپ، راست، چپ.'),
+          _b('وقتی یک دست بالاست، دست دیگر پایین است (نوارهای ارتفاع).'),
+          _b('فاصله‌ی ضربه‌ها یکنواخت و شدت هر دو دست برابر باشد.'),
+          _b('رنگ آبی دست راست و نارنجی دست چپ است.', mark: '←', color: _gold),
+        ];
+      case 3:
+        return [
+          _h('جابه‌جایی بین سیم‌ها و خرک‌ها'),
+          _b('مضراب به‌جای کشیده‌شدن روی سیم‌ها، با یک قوس کوتاه بالا می‌رود و به سیم بعدی می‌رسد.'),
+          _b('این مسیر از سیم‌های سفید به سیم زرد و سپس پشت خرک می‌رود.'),
+          _b('چشم همیشه جلوتر از مضراب باشد و سیم هدف را ببیند.'),
+          _b('شماره‌ی سمت چپ، شماره‌ی خرک است.', mark: '←', color: _gold),
+        ];
+      case 4:
+        return [
+          _h('هماهنگی دو دست'),
+          _b('دست راست (آبی) ملودی را روی سیم‌های بالاتر می‌زند.'),
+          _b('دست چپ (نارنجی) روی ضرب‌های قوی سیم‌های پایین‌تر را می‌زند.'),
+          _b('خط زمانی پایین نشان می‌دهد کدام ضربه‌ها همزمان‌اند.'),
+          _b('در ضرب‌های مشترک هر دو دست با هم پایین می‌آیند.', mark: '←', color: _gold),
+        ];
+      default:
+        return [
+          _h('کنترل سرعت و شدت'),
+          _b('شدت بیشتر یعنی مضراب بالاتر می‌رود، ضربه محکم‌تر و صدا بلندتر است.'),
+          _b('وقتی سرعت زیاد می‌شود، ارتفاع مضراب خودبه‌خود کم می‌شود؛ حرکت کوچک و سبک می‌ماند.'),
+          _b('با دو لغزنده‌ی زیر، هر دو را تغییر دهید و نوار ارتفاع را ببینید.', mark: '←', color: _gold),
+          Text('سرعت: ${_fa(bpm.round())} ضرب در دقیقه'),
+          Slider(
+              value: bpm,
+              min: 40,
+              max: 200,
+              onChanged: (v) {
+                setState(() => bpm = v);
+                _apply();
+              }),
+          Text('شدت ضربه: ${_fa((intensity * 100).round())}٪'),
+          Slider(value: intensity, min: .1, max: 1, onChanged: (v) => setState(() => intensity = v)),
+        ];
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: const Color(0xFF131017),
+        body: SafeArea(
+          child: Column(children: [
+            Row(children: [
+              IconButton(tooltip: 'بازگشت', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_forward)),
+              const Text('انیمیشن حرکات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(children: [
+                    for (var i = 0; i < _names.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: ChoiceChip(
+                          label: Text(_names[i], style: const TextStyle(fontSize: 13)),
+                          selected: scen == i,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => _pick(i),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            ]),
+            Expanded(
+              child: Row(children: [
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                    child: Column(children: [
+                      Expanded(child: Center(child: _scene())),
+                      if (scen >= 2)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: SizedBox(
+                              height: 48,
+                              width: double.infinity,
+                              child: CustomPaint(painter: _TimelinePainter(ctl, _pat))),
+                        ),
+                      Row(children: [
+                        IconButton(tooltip: 'از اول', onPressed: _restart, icon: const Icon(Icons.replay)),
+                        IconButton(
+                            tooltip: playing ? 'توقف' : 'پخش',
+                            onPressed: _toggle,
+                            icon: Icon(playing ? Icons.pause_circle : Icons.play_circle, color: _gold, size: 32)),
+                        Expanded(
+                          child: AnimatedBuilder(
+                            animation: ctl,
+                            builder: (_, __) => Slider(
+                              value: ctl.value.clamp(0.0, 1.0).toDouble(),
+                              onChanged: (v) {
+                                playing = false;
+                                ctl.value = v;
+                                last = v;
+                                setState(() {});
+                              },
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ]),
+                  ),
+                ),
+                Expanded(
+                  flex: 4,
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(color: _panel, borderRadius: BorderRadius.circular(12)),
+                    child: ListView(children: [
+                      ..._text(),
+                      const Divider(),
+                      const Text('سرعت پخش', style: TextStyle(color: Colors.white70)),
+                      Wrap(spacing: 4, children: [
+                        for (var i = 0; i < _speeds.length; i++)
+                          ChoiceChip(
+                            label: Text(_speedNames[i]),
+                            selected: speed == _speeds[i],
+                            visualDensity: VisualDensity.compact,
+                            onSelected: (_) {
+                              setState(() => speed = _speeds[i]);
+                              _apply();
+                            },
+                          ),
+                      ]),
+                      SwitchListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('صدا'),
+                          value: sound,
+                          onChanged: (v) => setState(() => sound = v)),
+                      SwitchListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('تکرار پیوسته'),
+                          value: loop,
+                          onChanged: (v) {
+                            setState(() => loop = v);
+                            _apply();
+                          }),
                     ]),
                   ),
                 ),

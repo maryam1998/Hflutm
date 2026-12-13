@@ -280,7 +280,8 @@ class _HomeState extends State<Home> {
                         builder: (_) => Directionality(
                             textDirection: TextDirection.rtl,
                             child: LessonPage(
-                                onPluck: (r, n) => pluck(strings.firstWhere((s) => s.r == r && s.n == n)))))),
+                                onPluck: (r, n, [v = 1.0]) =>
+                                    pluck(strings.firstWhere((s) => s.r == r && s.n == n), v))))),
                 child: const Text('آموزش سنتور'),
               ),
               IconButton(tooltip: 'پخش', onPressed: play, icon: const Icon(Icons.play_arrow)),
