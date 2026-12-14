@@ -139,6 +139,47 @@ void _finger(Canvas c, List<Offset> pts, double w1, double w2, {Color color = _s
   c.drawPath(shine, _stroke(const Color(0x33FFFFFF), w2 * .3));
 }
 
+void _text(Canvas c, String s, Offset at, double fs, Color color, {bool bold = false}) {
+  final t = TextPainter(
+      text: TextSpan(
+          text: s,
+          style: TextStyle(fontSize: fs, color: color, fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+      textDirection: TextDirection.rtl)
+    ..layout();
+  t.paint(c, at - Offset(t.width / 2, t.height / 2));
+}
+
+/// برچسب با خط راهنما
+void _tag(Canvas c, String s, Offset anchor, Offset pos, Color color) {
+  final t = TextPainter(
+      text: TextSpan(text: s, style: const TextStyle(fontSize: 13, color: Colors.white)),
+      textDirection: TextDirection.rtl)
+    ..layout();
+  final r = Rect.fromCenter(center: pos, width: t.width + 16, height: t.height + 8);
+  final end = Offset(anchor.dx.clamp(r.left, r.right).toDouble(), anchor.dy.clamp(r.top, r.bottom).toDouble());
+  c.drawLine(anchor, end, _stroke(color, 1.6));
+  c.drawCircle(anchor, 3.5, _fill(color));
+  final rr = RRect.fromRectAndRadius(r, const Radius.circular(10));
+  c.drawRRect(rr, _fill(const Color(0xEE1D1823)));
+  c.drawRRect(rr, _stroke(color, 1.5));
+  t.paint(c, r.topLeft + const Offset(8, 4));
+}
+
+void _dashed(Canvas c, Offset a, Offset b, Color color) {
+  final d = b - a;
+  final len = d.distance;
+  if (len == 0) return;
+  final u = d / len;
+  for (var s = 0.0; s < len; s += 12) {
+    c.drawLine(a + u * s, a + u * min(s + 6, len), _stroke(color, 1.5));
+  }
+}
+
+void _burst(Canvas c, Offset p) {
+  c.drawCircle(p, 13, _stroke(const Color(0xCCFFBE33), 3));
+  c.drawCircle(p, 22, _stroke(const Color(0x66FFBE33), 2));
+}
+
 class HandPainter extends CustomPainter {
   HandPainter(
       {required this.anim,
