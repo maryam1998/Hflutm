@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
+import 'engrave.dart';
+
 // «نت به آهنگ»: خواندن نت چاپی (کلید سل) از عکس یا PDF و نواختن آن
 
 // رنگ پیش‌فرض هر نت: دو ر می فا سل لا سی
@@ -23,6 +25,9 @@ class SheetNote {
   final int staff;
   int d; // diatonic index: octave * 7 + note (0 = دو)
   double beats;
+  double at = 0, dur = 0; // MusicXML: onset and written length in quarter notes
+  int voice = 1, alter = 0, bar = 0;
+  bool up = true, tieStart = false, tiedStop = false;
   Color? custom; // chosen by the user
   Color get color => custom ?? noteColors[n];
   int get n => d % 7;
@@ -35,6 +40,7 @@ class SheetPageData {
   final int w, h;
   final List<SheetNote> notes;
   ui.Image? image;
+  Score? score;
 }
 
 class _Blob {
@@ -173,6 +179,7 @@ SheetPageData readSheet((Uint8List, int, int) args) {
     }
   }
   final notes = <SheetNote>[];
+  var barBase = 0;
   for (var si = 0; si < staves.length; si++) {
     final st = staves[si];
     final s = (st[4].$1 - st[0].$1) / 4;
@@ -271,7 +278,24 @@ SheetPageData readSheet((Uint8List, int, int) args) {
         if (x >= bw - 1 && acc >= bw * bh * .9) core[(y - bh ~/ 2) * w + x - bw ~/ 2] = 1;
       }
     }
-    final heads = <(_Blob, double)>[]; // (head, beats)
+    // barlines: thin vertical lines that fill the staff exactly
+    final barX = <double>[];
+    final yt = st[0].$1.round() - top, yb = st[4].$1.round() - top, pad = max(2, (s * .6).round());
+    var thin = 0;
+    for (var x = left + (s * 2).round(); x <= w; x++) {
+      var full = x < w && yt - pad >= 0 && yb + pad < rh;
+      for (var y = yt; full && y <= yb; y++) {
+        if (img[y * w + x] == 0) full = false;
+      }
+      full = full && img[(yt - pad) * w + x] == 0 && img[(yb + pad) * w + x] == 0;
+      if (full) {
+        thin++;
+      } else if (thin > 0) {
+        if (thin <= s && (barX.isEmpty || x - thin / 2 - barX.last > s)) barX.add(x - thin / 2);
+        thin = 0;
+      }
+    }
+    final heads = <(_Blob, double, bool)>[]; // (head, beats, stem up)
     final skip = left + s * 3.5; // clef
     for (final c in _blobs(core, w, rh)) {
       if (c.cx < skip || c.w > s * 1.4) continue;
@@ -285,7 +309,7 @@ SheetPageData readSheet((Uint8List, int, int) args) {
           ..y0 = (c.cy + (j - (k - 1) / 2) * s).round()
           ..area = 1;
         b.y1 = b.y0;
-        heads.add((b, 1 / (1 << flags(t, b.cy))));
+        heads.add((b, 1 / (1 << flags(t, b.cy)), t.$2 < b.cy));
       }
     }
     // hollow heads: closed white holes wider than tall
@@ -299,22 +323,29 @@ SheetPageData readSheet((Uint8List, int, int) args) {
       if (heads.any((e) => (e.$1.cx - b.cx).abs() < s && (e.$1.cy - b.cy).abs() < s * .6)) continue;
       // a head has a thin outline: white again just beyond it
       if (black(b.cx.round(), b.y0 - (s * .8).round()) && black(b.cx.round(), b.y1 + (s * .8).round())) continue;
-      heads.add((b, stem(b).$3 >= s * 2.4 ? 2 : 4));
+      final t = stem(b);
+      heads.add((b, t.$3 >= s * 2.4 ? 2 : 4, t.$2 <= b.cy));
     }
     final dots = _blobs(img, w, rh)
         .where((d) => d.w >= s * .2 && d.w <= s * .6 && d.h >= s * .2 && d.h <= s * .6)
         .toList();
     heads.sort((a, b) => a.$1.cx.compareTo(b.$1.cx));
+    // a long stem is not a barline: heads sit right next to it
+    barX.removeWhere((x) => heads.any((h) => (h.$1.cx - x).abs() < s * .85));
     _Blob? last;
-    for (final (b, beats) in heads) {
+    for (final (b, beats, up) in heads) {
       final y = b.cy + top;
       if (last != null && (b.cx - last.cx).abs() < s * .7 && (b.cy - last.cy).abs() < s * .7) continue;
       last = b;
       // bottom line of the treble staff = می (octave 4)
       final d = 30 + ((st[4].$1 - y) / (s / 2)).round();
       final dotted = dots.any((o) => o.cx - b.cx > s * .85 && o.cx - b.cx < s * 1.8 && (o.cy - b.cy).abs() < s * .7);
-      notes.add(SheetNote(b.cx, y, s, si, d, dotted ? beats * 1.5 : beats));
+      notes.add(SheetNote(b.cx, y, s, si, d, dotted ? beats * 1.5 : beats)
+        ..up = up
+        ..bar = barBase + barX.where((v) => v < b.cx).length);
     }
+    final here = notes.where((n) => n.staff == si);
+    if (here.isNotEmpty) barBase = here.map((n) => n.bar).reduce(max) + 1;
   }
   return SheetPageData(rgba, w, h, notes);
 }
@@ -351,17 +382,32 @@ String unzipMxl(Uint8List b) {
   throw const FormatException('فایل mxl نت ندارد');
 }
 
-/// First part of a MusicXML score. x = onset * 100, so equal onsets form a chord.
-List<SheetNote> parseMusicXml(String xml) {
+/// First part (first staff) of a MusicXML score. x = onset * 100, so equal onsets form a chord.
+Score parseMusicXml(String xml) {
   String? tag(String s, String t) => RegExp('<$t>([^<]*)</$t>').firstMatch(s)?.group(1)?.trim();
   final part = RegExp(r'<part\s[^>]*>.*?</part>', dotAll: true).firstMatch(xml)?.group(0);
   if (part == null) throw const FormatException('MusicXML نامعتبر است');
   final notes = <SheetNote>[];
-  var divisions = 1.0, start = 0.0;
+  final rests = <SheetRest>[];
+  final starts = <double>[];
+  var divisions = 1.0, start = 0.0, fifths = 0, beats = 4, beatType = 4;
+  var keyed = false, timed = false;
   for (final m in RegExp(r'<measure\b.*?</measure>', dotAll: true).allMatches(part)) {
+    final bar = starts.length;
+    starts.add(start);
+    final text = m.group(0)!;
+    if (!keyed && tag(text, 'fifths') != null) {
+      fifths = int.parse(tag(text, 'fifths')!);
+      keyed = true;
+    }
+    if (!timed && tag(text, 'beats') != null && tag(text, 'beat-type') != null) {
+      beats = int.parse(tag(text, 'beats')!);
+      beatType = int.parse(tag(text, 'beat-type')!);
+      timed = true;
+    }
     var now = start, last = start, end = start;
     final items = RegExp(r'<(divisions|note|backup|forward)\b[^>]*>(.*?)</\1>', dotAll: true);
-    for (final e in items.allMatches(m.group(0)!)) {
+    for (final e in items.allMatches(text)) {
       final kind = e.group(1)!, body = e.group(2)!;
       if (kind == 'divisions') {
         divisions = double.parse(body.trim());
@@ -373,27 +419,47 @@ List<SheetNote> parseMusicXml(String xml) {
         now -= length;
         continue;
       }
-      final at = body.contains('<chord') ? last : now;
-      if (!body.contains('<chord')) {
+      if (kind == 'forward') {
+        now += length;
+        end = max(end, now);
+        continue;
+      }
+      final chord = body.contains('<chord');
+      final at = chord ? last : now;
+      if (!chord) {
         last = now;
         now += length;
       }
       end = max(end, now);
+      final staff = tag(body, 'staff');
+      if (staff != null && staff != '1') continue;
+      final voice = int.tryParse(tag(body, 'voice') ?? '1') ?? 1;
+      if (body.contains('<rest')) {
+        rests.add(SheetRest(at, length, voice, bar));
+        continue;
+      }
       final step = tag(body, 'step'), octave = tag(body, 'octave');
-      if (kind != 'note' || step == null || octave == null) continue;
-      if (RegExp(r'<tie\s+type="stop"').hasMatch(body)) continue;
-      notes.add(SheetNote(at * 100, 0, 1, 0, int.parse(octave) * 7 + 'CDEFGAB'.indexOf(step), length));
+      if (step == null || octave == null) continue;
+      notes.add(SheetNote(at * 100, 0, 1, 0, int.parse(octave) * 7 + 'CDEFGAB'.indexOf(step), length)
+        ..at = at
+        ..dur = length
+        ..voice = voice
+        ..bar = bar
+        ..alter = double.parse(tag(body, 'alter') ?? '0').round()
+        ..tiedStop = RegExp(r'<tie\s+type="stop"').hasMatch(body)
+        ..tieStart = RegExp(r'<tie\s+type="start"').hasMatch(body));
     }
     start = end;
   }
-  notes.sort((a, b) => a.x.compareTo(b.x));
-  // each note lasts until the next onset
-  var next = start * 100;
-  for (var i = notes.length - 1; i >= 0; i--) {
-    if (i + 1 < notes.length && notes[i + 1].x > notes[i].x) next = notes[i + 1].x;
-    notes[i].beats = max(.125, (next - notes[i].x) / 100);
+  notes.sort((a, b) => a.at.compareTo(b.at));
+  // for playback each sounding note lasts until the next onset
+  final sounding = notes.where((n) => !n.tiedStop).toList();
+  var next = start;
+  for (var i = sounding.length - 1; i >= 0; i--) {
+    if (i + 1 < sounding.length && sounding[i + 1].at > sounding[i].at) next = sounding[i + 1].at;
+    sounding[i].beats = max(.125, next - sounding[i].at);
   }
-  return notes;
+  return Score(notes, rests, starts, fifths, beats, beatType);
 }
 
 class SheetPlayerPage extends StatefulWidget {
@@ -415,6 +481,10 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   bool showNames = true;
   final view = TransformationController();
   final content = GlobalKey();
+  final scoreBox = GlobalKey();
+  final scorePos = <SheetNote, Offset>{};
+  double scoreS = 8;
+  int edits = 0;
   Size viewport = Size.zero;
 
   /// Sets the zoom and, if given, brings a point of the page into view.
@@ -434,6 +504,13 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   }
 
   void follow(SheetNote n) {
+    final at = scorePos[n];
+    final sb = scoreBox.currentContext?.findRenderObject() as RenderBox?;
+    final cb = content.currentContext?.findRenderObject() as RenderBox?;
+    if (at != null && sb != null && cb != null) {
+      look(view.value.getMaxScaleOnAxis(), sb.localToGlobal(at, ancestor: cb));
+      return;
+    }
     final note = keys[n]?.currentContext?.findRenderObject() as RenderBox?;
     final box = content.currentContext?.findRenderObject() as RenderBox?;
     if (note == null || box == null) return;
@@ -446,7 +523,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   /// Notes that sound together form one group.
   List<List<SheetNote>> get groups {
     final out = <List<SheetNote>>[];
-    for (final n in all) {
+    for (final n in all.where((n) => !n.tiedStop)) {
       final g = out.isEmpty ? null : out.last.first;
       if (g != null && g.staff == n.staff && (n.x - g.x).abs() < n.s * .6) {
         out.last.add(n);
@@ -475,6 +552,10 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       final bytes = await file.readAsBytes();
       Future<void> add((Uint8List, int, int) raw) async {
         final p = await compute(readSheet, raw);
+        final base = all.isEmpty ? 0 : all.map((n) => n.bar).reduce(max) + 1;
+        for (final n in p.notes) {
+          n.bar += base;
+        }
         final done = Completer<ui.Image>();
         ui.decodeImageFromPixels(p.rgba, p.w, p.h, ui.PixelFormat.rgba8888, done.complete);
         p.image = await done.future;
@@ -488,7 +569,8 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         final xml = zipped ? unzipMxl(bytes) : utf8.decode(bytes);
         final tempo = RegExp(r'<sound[^>]*tempo="([0-9.]+)"').firstMatch(xml)?.group(1);
         if (tempo != null) bpm = double.parse(tempo).clamp(40.0, 160.0);
-        pages.add(SheetPageData(Uint8List(0), 0, 0, parseMusicXml(xml)));
+        final sc = parseMusicXml(xml);
+        pages.add(SheetPageData(Uint8List(0), 0, 0, sc.notes)..score = sc);
       } else if (bytes.length > 4 && String.fromCharCodes(bytes.sublist(0, 4)) == '%PDF') {
         await for (final r in Printing.raster(bytes, dpi: 180)) {
           // transparent PDF background is treated as white
@@ -514,32 +596,98 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     if (mounted) setState(() => busy = false);
   }
 
-  /// Recognized (and corrected) notes as a MusicXML file.
+  /// Recognized (and corrected) notes as a MusicXML file with measures, key, meter and two voices.
   Future<void> export() async {
+    var fifths = 0, meter = '4/4';
+    var voices = all.where((n) => n.up).length > 3 && all.where((n) => !n.up).length > 3;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (c, set) => AlertDialog(
+            title: const Text('مشخصات نت'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              DropdownButton<int>(
+                value: fifths,
+                isExpanded: true,
+                items: [
+                  for (var f = -7; f <= 7; f++)
+                    DropdownMenuItem(value: f, child: Text(f == 0 ? 'بدون علامت' : f < 0 ? '${-f} بمل' : '$f دیز'))
+                ],
+                onChanged: (v) => set(() => fifths = v!),
+              ),
+              DropdownButton<String>(
+                value: meter,
+                isExpanded: true,
+                items: [for (final m in ['2/4', '3/4', '4/4', '6/8', '12/8', '3/8', '2/2']) DropdownMenuItem(value: m, child: Text(m))],
+                onChanged: (v) => set(() => meter = v!),
+              ),
+              CheckboxListTile(
+                value: voices,
+                onChanged: (v) => set(() => voices = v!),
+                title: const Text('دو صدایی (نت‌های ساقه‌بالا و ساقه‌پایین جدا)'),
+              ),
+            ]),
+            actions: [TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('تبدیل'))],
+          ),
+        ),
+      ),
+    );
+    if (ok != true) return;
     const types = {1: '32nd', 2: '16th', 4: 'eighth', 8: 'quarter', 16: 'half', 32: 'whole'};
+    (String, int) voiceXml(List<SheetNote> ns, int voice) {
+      ns.sort((a, b) => a.x.compareTo(b.x));
+      final out = StringBuffer();
+      var total = 0;
+      for (var i = 0; i < ns.length;) {
+        final g = [ns[i]];
+        var j = i + 1;
+        while (j < ns.length && ns[j].x - ns[i].x < ns[i].s * .6) {
+          g.add(ns[j]);
+          j++;
+        }
+        i = j;
+        final len = max(1, (g.map((n) => n.beats).reduce(min) * 8).round());
+        var base = 1;
+        while (base * 2 <= min(len, 32)) {
+          base *= 2;
+        }
+        for (var k = 0; k < g.length; k++) {
+          final n = g[k], a = keyAlter(n.n, fifths);
+          out.write('<note>${k > 0 ? '<chord/>' : ''}<pitch><step>${'CDEFGAB'[n.n]}</step>'
+              '${a != 0 ? '<alter>$a</alter>' : ''}<octave>${n.d ~/ 7}</octave></pitch>'
+              '<duration>$len</duration><voice>$voice</voice><type>${types[base]}</type>'
+              '${len * 2 == base * 3 ? '<dot/>' : ''}<stem>${voice == 1 ? 'up' : 'down'}</stem></note>');
+        }
+        total += len;
+      }
+      return (out.toString(), total);
+    }
+
+    final parts = meter.split('/');
+    final bars = <int, List<SheetNote>>{};
+    for (final n in all) {
+      bars.putIfAbsent(n.bar, () => []).add(n);
+    }
     final out = StringBuffer('<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1">'
         '<part-list><score-part id="P1"><part-name>Santur</part-name></score-part></part-list><part id="P1">');
-    var body = '';
-    var sum = 0, number = 1;
-    final list = groups;
-    for (var i = 0; i < list.length; i++) {
-      final len = max(1, (list[i].map((n) => n.beats).reduce(min) * 8).round());
-      final base = types.keys.lastWhere((t) => t <= len);
-      for (var j = 0; j < list[i].length; j++) {
-        final n = list[i][j];
-        body += '<note>${j > 0 ? '<chord/>' : ''}<pitch><step>${'CDEFGAB'[n.n]}</step><octave>${n.d ~/ 7}</octave></pitch>'
-            '<duration>$len</duration><type>${types[base]}</type>${len * 2 == base * 3 ? '<dot/>' : ''}</note>';
+    var number = 1;
+    for (final k in (bars.keys.toList()..sort())) {
+      final ns = bars[k]!;
+      final top = voices ? ns.where((n) => n.up).toList() : ns, low = voices ? ns.where((n) => !n.up).toList() : <SheetNote>[];
+      final a = voiceXml(top, 1), b = voiceXml(low, 2);
+      out.write('<measure number="$number">');
+      if (number == 1) {
+        out.write('<attributes><divisions>8</divisions><key><fifths>$fifths</fifths></key>'
+            '<time><beats>${parts[0]}</beats><beat-type>${parts[1]}</beat-type></time>'
+            '<clef><sign>G</sign><line>2</line></clef></attributes>'
+            '<direction placement="above"><direction-type><words/></direction-type><sound tempo="${bpm.round()}"/></direction>');
       }
-      sum += len;
-      if (sum >= 32 || i == list.length - 1) {
-        out.write('<measure number="$number"><attributes>'
-            '${number == 1 ? '<divisions>8</divisions>' : ''}'
-            '<time><beats>$sum</beats><beat-type>32</beat-type></time>'
-            '${number == 1 ? '<clef><sign>G</sign><line>2</line></clef>' : ''}</attributes>$body</measure>');
-        number++;
-        sum = 0;
-        body = '';
-      }
+      out.write(a.$1);
+      if (a.$2 > 0 && b.$2 > 0) out.write('<backup><duration>${a.$2}</duration></backup>');
+      out.write('${b.$1}</measure>');
+      number++;
     }
     out.write('</part></score-partwise>');
     await Printing.sharePdf(bytes: Uint8List.fromList(utf8.encode('$out')), filename: 'santur.musicxml');
@@ -557,14 +705,17 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       for (final n in g) {
         widget.onPluck(n.r, n.n);
       }
-      await Future.delayed(Duration(milliseconds: (60000 / bpm * g.first.beats).round()));
+      await Future.delayed(Duration(milliseconds: (60000 / bpm * g.map((n) => n.beats).reduce(min)).round()));
     }
   }
 
   void edit(void Function(SheetNote) f) {
     final n = current;
     if (n == null) return;
-    setState(() => f(n));
+    setState(() {
+      f(n);
+      edits++;
+    });
     if (all.contains(n)) widget.onPluck(n.r, n.n);
   }
 
@@ -587,28 +738,27 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     super.dispose();
   }
 
-  Widget list(SheetPageData p) => Padding(
-        padding: const EdgeInsets.all(8),
-        child: Wrap(spacing: 10, runSpacing: 8, children: [
-          for (final n in p.notes)
-            GestureDetector(
-              key: keys[n] ??= GlobalKey(),
-              onTap: () {
-                run++;
-                setState(() => current = n);
-                widget.onPluck(n.r, n.n);
-              },
-              child: Text(widget.label(n.r, n.n).split(' ').first,
-                  style: TextStyle(
-                      color: n.color,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      backgroundColor: n == current ? const Color(0x55FFC107) : null)),
-            ),
-        ]),
+  Widget score(SheetPageData p) => ScoreView(
+        key: scoreBox,
+        score: p.score!,
+        current: current,
+        names: showNames,
+        rev: edits,
+        label: (n) => widget.label(n.r, n.n).split(' ').first,
+        onLayout: (pos, size) {
+          scorePos
+            ..clear()
+            ..addAll(pos);
+          scoreS = size;
+        },
+        onTap: (n) {
+          run++;
+          setState(() => current = n);
+          widget.onPluck(n.r, n.n);
+        },
       );
 
-  Widget page(SheetPageData p) => p.w == 0 ? list(p) : LayoutBuilder(builder: (context, box) {
+  Widget page(SheetPageData p) => p.score != null ? score(p) : LayoutBuilder(builder: (context, box) {
         final k = box.maxWidth / p.w;
         return SizedBox(
           height: p.h * k,
@@ -672,7 +822,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               scrollDirection: Axis.horizontal,
               child: Row(children: [
                 TextButton(onPressed: busy ? null : load, child: const Text('باز کردن عکس / PDF / MusicXML')),
-                TextButton(onPressed: busy || all.isEmpty ? null : export, child: const Text('تبدیل به MusicXML')),
+                TextButton(onPressed: busy || pages.isEmpty || pages.any((p) => p.score != null) ? null : export, child: const Text('تبدیل به MusicXML')),
                 IconButton(tooltip: 'پخش', onPressed: busy ? null : play, icon: const Icon(Icons.play_arrow)),
                 IconButton(tooltip: 'توقف', onPressed: () => run++, icon: const Icon(Icons.stop)),
                 Text('تمپو ${bpm.round()}'),
