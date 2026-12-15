@@ -413,7 +413,32 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   String info = 'عکس یا PDF نت (کلید سل) را انتخاب کن';
   bool busy = false;
   bool showNames = true;
-  double zoom = 1;
+  final view = TransformationController();
+  final content = GlobalKey();
+  Size viewport = Size.zero;
+
+  /// Sets the zoom and, if given, brings a point of the page into view.
+  void look(double scale, [Offset? point]) {
+    final box = content.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final t = view.value.getTranslation();
+    final old = view.value.getMaxScaleOnAxis();
+    var x = t.x * scale / old, y = t.y * scale / old;
+    if (point != null) {
+      x = viewport.width / 2 - point.dx * scale;
+      y = viewport.height * .4 - point.dy * scale;
+    }
+    x = x.clamp(min(0.0, viewport.width - box.size.width * scale), 0.0);
+    y = y.clamp(min(0.0, viewport.height - box.size.height * scale), 0.0);
+    view.value = Matrix4.diagonal3Values(scale, scale, 1)..setTranslationRaw(x, y, 0);
+  }
+
+  void follow(SheetNote n) {
+    final note = keys[n]?.currentContext?.findRenderObject() as RenderBox?;
+    final box = content.currentContext?.findRenderObject() as RenderBox?;
+    if (note == null || box == null) return;
+    look(view.value.getMaxScaleOnAxis(), note.localToGlobal(Offset.zero, ancestor: box));
+  }
   int run = 0;
 
   List<SheetNote> get all => [for (final p in pages) ...p.notes];
@@ -444,6 +469,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       pages.clear();
       keys.clear();
       current = null;
+      view.value = Matrix4.identity();
     });
     try {
       final bytes = await file.readAsBytes();
@@ -457,7 +483,8 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
 
       final lower = file.name.toLowerCase();
       final zipped = bytes.length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B;
-      if (zipped || lower.endsWith('xml')) {
+      final head = utf8.decode(bytes.sublist(0, min(bytes.length, 600)), allowMalformed: true);
+      if (zipped || lower.endsWith('xml') || head.contains('<?xml') || head.contains('<score-partwise')) {
         final xml = zipped ? unzipMxl(bytes) : utf8.decode(bytes);
         final tempo = RegExp(r'<sound[^>]*tempo="([0-9.]+)"').firstMatch(xml)?.group(1);
         if (tempo != null) bpm = double.parse(tempo).clamp(40.0, 160.0);
@@ -526,8 +553,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     for (final g in list.skip(from)) {
       if (!mounted || id != run) return;
       setState(() => current = g.first);
-      final c = keys[g.first]?.currentContext;
-      if (c != null) Scrollable.ensureVisible(c, alignment: .4, duration: const Duration(milliseconds: 200));
+      follow(g.first);
       for (final n in g) {
         widget.onPluck(n.r, n.n);
       }
@@ -557,6 +583,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   @override
   void dispose() {
     run++;
+    view.dispose();
     super.dispose();
   }
 
@@ -574,7 +601,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               child: Text(widget.label(n.r, n.n).split(' ').first,
                   style: TextStyle(
                       color: n.color,
-                      fontSize: 18 * zoom,
+                      fontSize: 18,
                       fontWeight: FontWeight.bold,
                       backgroundColor: n == current ? const Color(0x55FFC107) : null)),
             ),
@@ -654,8 +681,8 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                     onPressed: () => setState(() => showNames = !showNames),
                     child: Text(showNames ? 'پنهان‌کردن نام نت‌ها' : 'نمایش نام نت‌ها')),
                 TextButton(
-                    onPressed: () => setState(() => zoom = zoom >= 3 ? 1 : zoom + .5),
-                    child: Text('بزرگ‌نمایی ${zoom}x')),
+                    onPressed: () => view.value = Matrix4.identity(),
+                    child: const Text('اندازهٔ عادی')),
                 TextButton(onPressed: () => edit((n) => n.d++), child: const Text('نت بالاتر')),
                 TextButton(onPressed: () => edit((n) => n.d--), child: const Text('نت پایین‌تر')),
                 TextButton(
@@ -686,17 +713,21 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               ]),
             if (busy) const LinearProgressIndicator(),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) => SingleChildScrollView(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: SizedBox(
-                      width: box.maxWidth * zoom,
-                      child: Column(children: [for (final p in pages) page(p)]),
-                    ),
+              // two fingers: zoom, one finger: move
+              child: LayoutBuilder(builder: (context, box) {
+                viewport = box.biggest;
+                return InteractiveViewer(
+                  transformationController: view,
+                  constrained: false,
+                  minScale: 1,
+                  maxScale: 6,
+                  child: SizedBox(
+                    key: content,
+                    width: box.maxWidth,
+                    child: Column(children: [for (final p in pages) page(p)]),
                   ),
-                ),
-              ),
+                );
+              }),
             ),
           ]),
         ),
