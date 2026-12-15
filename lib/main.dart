@@ -300,6 +300,7 @@ class _HomeState extends State<Home> {
 
   Future<void> fromSheet() async {
     run++;
+    sheetPlayOnSantur = false;
     final notes = await Navigator.push<String>(
         context,
         MaterialPageRoute(
@@ -317,6 +318,10 @@ class _HomeState extends State<Home> {
       bpm = double.parse(notes.split(' ').first.substring(1));
       info = 'نت آماده است';
     });
+    if (sheetPlayOnSantur) {
+      sheetPlayOnSantur = false;
+      play();
+    }
   }
 
   void editNotes() => showDialog(

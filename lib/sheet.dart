@@ -16,6 +16,9 @@ import 'santur_play.dart';
 
 // «نت به آهنگ»: خواندن نت چاپی (کلید سل) از عکس یا PDF و نواختن آن
 
+/// اگر true باشد، صفحهٔ سنتور بعد از بازگشت از این صفحه نت‌ها را خودکار می‌نوازد
+bool sheetPlayOnSantur = false;
+
 // رنگ پیش‌فرض هر نت: دو ر می فا سل لا سی
 const noteColors = [
   Color(0xFFD32F2F), Color(0xFFEF6C00), Color(0xFFF9A825), Color(0xFF2E7D32),
@@ -1363,6 +1366,15 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                 TextButton(
                     onPressed: busy || all.isEmpty ? null : () => Navigator.pop(context, text),
                     child: const Text('ارسال به سنتور')),
+                TextButton(
+                    onPressed: busy || all.isEmpty
+                        ? null
+                        : () {
+                            run++;
+                            sheetPlayOnSantur = true;
+                            Navigator.pop(context, text);
+                          },
+                    child: const Text('اجرا روی سنتور')),
               ]),
             ),
             Text(current == null
