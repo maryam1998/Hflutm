@@ -23,7 +23,36 @@ class Strike {
   final SheetNote? note; // برای دنبال‌کردن نت روی صفحه
   final String label;
   final bool damp, grace;
+  /// تکنیک‌هایی که با این ضربه روشن می‌شوند (کلید تکنیک ← مدت روشن‌ماندن، میلی‌ثانیه).
+  /// فقط روی اولین ضربهٔ هر گروه نت می‌آید؛ نقشهٔ خالی یعنی همهٔ دکمه‌ها خاموش شوند.
+  Map<String, double>? lit;
 }
+
+/// کلید تکنیک‌های یک نت؛ همان کلیدهای دکمه‌های نوار تکنیک در sheet.dart
+Set<String> techKeys(SheetNote n) => {
+      if (n.tremolo > 0) 'trem',
+      if (n.graces.any((g) => g.d > n.d)) 'graceUp',
+      if (n.graces.any((g) => g.d < n.d)) 'graceDown',
+      if (n.ornament == 'trill') 'trill',
+      if (n.ornament == 'mordent' || n.ornament == 'imordent') 'mordent',
+      if (n.ornament == 'turn') 'turn',
+      if (n.accent || n.strong) 'accent',
+      if (n.tenuto) 'tenuto',
+      if (n.staccato) 'staccato',
+      if (n.arpeggio) 'arp',
+      if (n.gliss) 'gliss',
+      if (n.fermata) 'fermata',
+      if (n.hand == 0) 'handR',
+      if (n.hand == 1) 'handL',
+    };
+
+/// مدت روشن‌ماندن دکمهٔ تکنیک هنگام پخش (حداقل چند صدمیلی‌ثانیه تا دیده شود)
+double _litMs(String k, double span) => switch (k) {
+      'trem' || 'trill' => max(450.0, span),
+      'fermata' => max(600.0, span),
+      'mordent' || 'turn' || 'arp' || 'gliss' || 'graceUp' || 'graceDown' => max(450.0, min(span, 800.0)),
+      _ => max(400.0, min(span, 700.0)),
+    };
 
 class _Item {
   _Item(this.at, this.beats, this.notes);
@@ -238,6 +267,8 @@ List<Strike> buildSantur({Score? score, required List<List<SheetNote>> groups, r
     final t0 = ms(it.at);
     final chord = [...it.notes]..sort((a, b) => a.d.compareTo(b.d));
     final arp = chord.any((n) => n.arpeggio);
+    final strikeFrom = out.length;
+    final litMap = <String, double>{}; // تکنیک‌های این گروه نت برای روشن‌شدن دکمه‌ها
     for (var i = 0; i < chord.length; i++) {
       final n = chord[i];
       if (skip.contains(n)) continue;
@@ -248,6 +279,9 @@ List<Strike> buildSantur({Score? score, required List<List<SheetNote>> groups, r
       final firm = n.accent || n.strong;
       final label = techniqueLabel(n);
       final focus = i == 0 ? n : null;
+      for (final k in techKeys(n)) {
+        litMap[k] = max(litMap[k] ?? 0, _litMs(k, end - t0));
+      }
 
       // نت‌های زینتی
       if (n.graces.isNotEmpty) {
@@ -284,6 +318,7 @@ List<Strike> buildSantur({Score? score, required List<List<SheetNote>> groups, r
             total += sustain(p);
             end = ms(p.at + sustain(p));
             span = end - t;
+            litMap['trem'] = max(litMap['trem'] ?? 0, _litMs('trem', end - t0));
           }
         }
         var count = (total * pow(2, n.tremolo)).round();
@@ -333,6 +368,12 @@ List<Strike> buildSantur({Score? score, required List<List<SheetNote>> groups, r
         if (n.staccato) damp(t + min(160.0, (end - t) * .45), n.d);
       }
     }
+    // دکمه‌های تکنیک روی زودترین ضربهٔ این گروه روشن می‌شوند (نت زینتی کوتاه پیش از ضرب می‌آید)
+    var firstStrike = -1;
+    for (var q = strikeFrom; q < out.length; q++) {
+      if (!out[q].damp && (firstStrike < 0 || out[q].ms < out[firstStrike].ms)) firstStrike = q;
+    }
+    if (firstStrike >= 0) out[firstStrike].lit = litMap;
     prev = t0;
   }
   out.sort((a, b) => a.ms.compareTo(b.ms));

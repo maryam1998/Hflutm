@@ -612,7 +612,31 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   int run = 0;
   // کلید دکمه‌های تکنیک (برای اسکرول خودکار به تکنیکِ در حال اجرا)
   final chipKeys = List.generate(24, (_) => GlobalKey());
-  SheetNote? scrolledFor;
+  Object? scrolledFor; // نت (حالت ویرایش) یا شمارندهٔ روشن‌شدن (هنگام پخش)
+
+  // روشن/خاموش‌شدن دکمه‌های تکنیک هنگام پخش
+  // کلیدها به همان ترتیب دکمه‌های techniqueBar هستند (کلید 'none' = دکمهٔ بدون حالت)
+  static const _techIds = [
+    'trem', 'graceUp', 'graceDown', 'none', 'trill', 'mordent', 'turn',
+    'accent', 'tenuto', 'staccato', 'arp', 'gliss', 'fermata', 'handR', 'handL',
+  ];
+  Set<String> lit = {}; // تکنیک‌های روشنِ لحظهٔ پخش
+  int litSeq = 0; // هر رویداد روشن‌شدن یک شماره؛ تایمرهای قدیمی نادیده گرفته می‌شوند
+  int liveRun = -1; // شمارهٔ پخشی که دکمه‌ها را زنده دنبال می‌کند
+  bool get live => liveRun == run;
+
+  /// دکمه‌های تکنیک نتِ تازه را جایگزین قبلی‌ها می‌کند و هرکدام پس از مدتش خاموش می‌شود
+  void light(Map<String, double> m) {
+    final seq = ++litSeq;
+    final keys = m.keys.toSet();
+    if (!(keys.length == lit.length && keys.containsAll(lit))) lit = keys;
+    m.forEach((k, durMs) {
+      Timer(Duration(milliseconds: durMs.round()), () {
+        if (!mounted || seq != litSeq || !lit.contains(k)) return;
+        setState(() => lit = {...lit}..remove(k));
+      });
+    });
+  }
 
   List<SheetNote> get all => [for (final p in pages) ...p.notes];
 
@@ -1006,10 +1030,19 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   }
 
   /// اجرای فهرست ضربه‌ها با ساعت دقیق (نه جمع‌شدن تأخیرها)
-  Future<void> perform(List<Strike> strikes, int from, int id) async {
+  Future<void> perform(List<Strike> strikes, int from, int id, {bool liveTech = false}) async {
     if (strikes.isEmpty) return;
     final origin = strikes[from].ms;
     final sw = Stopwatch()..start();
+    var litEnd = 0.0; // زمانی که آخرین دکمهٔ روشن خاموش می‌شود
+    if (liveTech) {
+      // دکمه‌های تکنیک از همین لحظه فقط تکنیک‌های در حال اجرا را نشان می‌دهند
+      setState(() {
+        litSeq++;
+        lit = {};
+        liveRun = id;
+      });
+    }
     for (var i = from; i < strikes.length; i++) {
       final s = strikes[i];
       final wait = s.ms - origin - sw.elapsedMilliseconds;
@@ -1026,13 +1059,30 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         widget.onPluck(s.r, s.n);
       }
       final note = s.note;
-      if (note != null) {
+      final lt = liveTech ? s.lit : null;
+      if (note != null || lt != null) {
         setState(() {
-          current = note;
-          if (s.label.isNotEmpty) info = s.label;
+          if (note != null) {
+            current = note;
+            if (s.label.isNotEmpty) info = s.label;
+          }
+          if (lt != null) light(lt);
         });
-        follow(note);
+        if (lt != null) {
+          litEnd = s.ms + lt.values.fold<double>(0, (a, b) => max(a, b));
+        }
+        if (note != null) follow(note);
       }
+    }
+    // آخرین تکنیک هم تا پایان مدتش روشن بماند، بعد دکمه‌ها به حالت عادی برگردند
+    final rest = litEnd - origin - sw.elapsedMilliseconds;
+    if (liveTech && rest > 0) await Future.delayed(Duration(milliseconds: rest.ceil() + 30));
+    if (liveTech && mounted && id == run) {
+      setState(() {
+        litSeq++;
+        lit = {};
+        liveRun = -1;
+      });
     }
   }
 
@@ -1052,7 +1102,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         }
       }
     }
-    await perform(strikes, from, id);
+    await perform(strikes, from, id, liveTech: true);
   }
 
   /// شنیدن یک نت با تکنیک‌هایش
@@ -1131,14 +1181,33 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       ('دست راست', c.hand == 0, (n) => n.hand = n.hand == 0 ? -1 : 0, const Color(0xFF4C8DFF)),
       ('دست چپ', c.hand == 1, (n) => n.hand = n.hand == 1 ? -1 : 1, const Color(0xFFFF8A4C)),
     ];
+    // هنگام پخش فقط تکنیکِ در حال اجرا روشن است و بعد از مدتش خاموش می‌شود؛
+    // در حالت عادی (انتخاب/ویرایش نت) تکنیک‌های همان نت روشن‌اند
+    final liveNow = live;
+    bool isOn(int i) => liveNow ? lit.contains(_techIds[i]) : items[i].$2;
     // اولین تکنیک روشن را در دید بیاور
-    if (scrolledFor != c) {
-      scrolledFor = c;
-      final first = items.indexWhere((e) => e.$2);
+    final stamp = liveNow ? litSeq : c;
+    if (scrolledFor != stamp) {
+      scrolledFor = stamp;
+      var first = -1;
+      for (var i = 0; i < items.length; i++) {
+        if (isOn(i)) {
+          first = i;
+          break;
+        }
+      }
       if (first >= 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final ctx = chipKeys[first].currentContext;
-          if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 150), alignment: .5);
+          if (ctx == null) return;
+          if (liveNow) {
+            // هنگام پخش فقط اگر دکمه بیرون از دید است حرکت کن (بدون لرزش)
+            Scrollable.ensureVisible(ctx,
+                duration: const Duration(milliseconds: 150),
+                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+          } else {
+            Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 150), alignment: .5);
+          }
         });
       }
     }
@@ -1154,14 +1223,14 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               duration: const Duration(milliseconds: 120),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
-                boxShadow: items[i].$2 ? [BoxShadow(color: items[i].$4.withAlpha(150), blurRadius: 10, spreadRadius: 1)] : null,
+                boxShadow: isOn(i) ? [BoxShadow(color: items[i].$4.withAlpha(150), blurRadius: 10, spreadRadius: 1)] : null,
               ),
               child: FilterChip(
                 label: Text(items[i].$1,
                     style: TextStyle(
-                        color: items[i].$2 ? Colors.white : null,
-                        fontWeight: items[i].$2 ? FontWeight.bold : null)),
-                selected: items[i].$2,
+                        color: isOn(i) ? Colors.white : null,
+                        fontWeight: isOn(i) ? FontWeight.bold : null)),
+                selected: isOn(i),
                 showCheckmark: false,
                 selectedColor: items[i].$4,
                 onSelected: (_) => tech(items[i].$3),
