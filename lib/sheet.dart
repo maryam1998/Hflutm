@@ -7,7 +7,9 @@ import 'dart:ui' as ui;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'engrave.dart';
 import 'santur_play.dart';
@@ -608,6 +610,9 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     look(view.value.getMaxScaleOnAxis(), note.localToGlobal(Offset.zero, ancestor: box));
   }
   int run = 0;
+  // کلید دکمه‌های تکنیک (برای اسکرول خودکار به تکنیکِ در حال اجرا)
+  final chipKeys = List.generate(24, (_) => GlobalKey());
+  SheetNote? scrolledFor;
 
   List<SheetNote> get all => [for (final p in pages) ...p.notes];
 
@@ -630,6 +635,118 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       XTypeGroup(label: 'score', mimeTypes: ['*/*'])
     ]);
     if (file == null || !mounted) return;
+    final Uint8List data;
+    try {
+      data = await file.readAsBytes();
+    } catch (e) {
+      if (mounted) setState(() => info = 'خطا در خواندن فایل: $e');
+      return;
+    }
+    await openBytes(file.name, data, save: true);
+  }
+
+  // ---- تاریخچهٔ فایل‌ها ----
+  static const _histKey = 'sheet_history';
+
+  Future<List<Map<String, dynamic>>> historyIndex() async {
+    final p = await SharedPreferences.getInstance();
+    try {
+      return [for (final e in jsonDecode(p.getString(_histKey) ?? '[]') as List) Map<String, dynamic>.from(e as Map)];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<File> _histFile(String id) async {
+    final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/sheet_history');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return File('${dir.path}/$id.bin');
+  }
+
+  /// بایت‌های یک فایل تاریخچه (روی حافظهٔ گوشی؛ نسخه‌های قدیمی‌تر از تنظیمات خوانده می‌شوند)
+  Future<Uint8List?> readHistory(String id) async {
+    try {
+      final f = await _histFile(id);
+      if (await f.exists()) return await f.readAsBytes();
+      final old = (await SharedPreferences.getInstance()).getString('sheet_file_$id');
+      return old == null ? null : base64Decode(old);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> deleteHistory(String id) async {
+    try {
+      final f = await _histFile(id);
+      if (await f.exists()) await f.delete();
+      await (await SharedPreferences.getInstance()).remove('sheet_file_$id');
+    } catch (_) {}
+  }
+
+  /// فایل واردشده را روی گوشی در تاریخچه نگه می‌دارد (نسخهٔ تکراری جایگزین می‌شود)
+  Future<bool> saveHistory(String name, Uint8List bytes) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final idx = await historyIndex();
+      for (final e in idx.where((e) => e['name'] == name && e['size'] == bytes.length).toList()) {
+        await deleteHistory('${e['id']}');
+        idx.remove(e);
+      }
+      final id = DateTime.now().millisecondsSinceEpoch.toString();
+      await (await _histFile(id)).writeAsBytes(bytes, flush: true);
+      idx.insert(0, {'id': id, 'name': name, 'size': bytes.length, 'ts': DateTime.now().millisecondsSinceEpoch});
+      await p.setString(_histKey, jsonEncode(idx));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> showHistory() async {
+    final p = await SharedPreferences.getInstance();
+    final idx = await historyIndex();
+    if (!mounted) return;
+    String two(int v) => v.toString().padLeft(2, '0');
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (c) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (c, set) => SafeArea(
+            child: idx.isEmpty
+                ? const SizedBox(height: 120, child: Center(child: Text('تاریخچه خالی است')))
+                : ListView(shrinkWrap: true, children: [
+                    for (final e in idx)
+                      ListTile(
+                        title: Text('${e['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(() {
+                          final d = DateTime.fromMillisecondsSinceEpoch((e['ts'] as num).toInt());
+                          return '${d.year}/${two(d.month)}/${two(d.day)}  ${two(d.hour)}:${two(d.minute)}';
+                        }()),
+                        onTap: () async {
+                          final b = await readHistory('${e['id']}');
+                          if (c.mounted) Navigator.pop(c);
+                          if (b != null && mounted) openBytes('${e['name']}', b);
+                        },
+                        trailing: IconButton(
+                          tooltip: 'حذف از تاریخچه',
+                          icon: const Icon(Icons.close),
+                          onPressed: () async {
+                            await deleteHistory('${e['id']}');
+                            idx.remove(e);
+                            await p.setString(_histKey, jsonEncode(idx));
+                            set(() {});
+                          },
+                        ),
+                      ),
+                  ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> openBytes(String name, Uint8List bytes, {bool save = false}) async {
     run++;
     setState(() {
       busy = true;
@@ -640,7 +757,6 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       view.value = Matrix4.identity();
     });
     try {
-      final bytes = await file.readAsBytes();
       Future<void> add((Uint8List, int, int) raw) async {
         final p = await compute(readSheet, raw);
         final base = all.isEmpty ? 0 : all.map((n) => n.bar).reduce(max) + 1;
@@ -653,7 +769,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         if (mounted) setState(() => pages.add(p));
       }
 
-      final lower = file.name.toLowerCase();
+      final lower = name.toLowerCase();
       final zipped = bytes.length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B;
       final head = utf8.decode(bytes.sublist(0, min(bytes.length, 600)), allowMalformed: true);
       if (zipped || lower.endsWith('xml') || head.contains('<?xml') || head.contains('<score-partwise')) {
@@ -684,6 +800,9 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       info = all.isEmpty
           ? 'نتی پیدا نشد؛ تصویر واضح و صاف‌تری بده'
           : '${all.length} نت پیدا شد. برای اصلاح روی هر نت بزن${found.isEmpty ? '' : ' | $found'}';
+      if (save && all.isNotEmpty && !await saveHistory(name, bytes)) {
+        info = '$info | ذخیره در تاریخچه ممکن نشد';
+      }
     } catch (e) {
       info = 'خطا در خواندن فایل: $e';
     }
@@ -983,6 +1102,76 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     super.dispose();
   }
 
+  /// نوار تکنیک‌ها: تکنیک‌های نتِ در حال اجرا (یا انتخاب‌شده) خودکار رنگ می‌گیرند
+  Widget techniqueBar(SheetNote c) {
+    final items = <(String, bool, void Function(SheetNote), Color)>[
+      ('ریز ${c.tremolo > 0 ? c.tremolo : ''}', c.tremolo > 0, (n) {
+        n.tremolo = n.tremolo >= 3 ? 0 : n.tremolo + 1;
+        n.tremType = n.tremolo == 0 ? null : 'single';
+      }, const Color(0xFFFF7043)),
+      ('نت زینتی بالا', c.graces.any((g) => g.d > c.d),
+          (n) => n.graces.add(SheetNote(n.x, n.y, n.s, n.staff, n.d + 1, .25)..grace = true), const Color(0xFF00ACC1)),
+      ('نت زینتی پایین', c.graces.any((g) => g.d < c.d),
+          (n) => n.graces.add(SheetNote(n.x, n.y, n.s, n.staff, n.d - 1, .25)..grace = true), const Color(0xFF1E88E5)),
+      ('حذف زینتی', false, (n) => n.graces.clear(), const Color(0xFF90A4AE)),
+      ('تریل', c.ornament == 'trill', (n) => n.ornament = n.ornament == 'trill' ? null : 'trill', const Color(0xFFAB47BC)),
+      ('موردنت', c.ornament == 'mordent' || c.ornament == 'imordent',
+          (n) => n.ornament = (n.ornament == 'mordent' || n.ornament == 'imordent') ? null : 'mordent', const Color(0xFFEC407A)),
+      ('ترن', c.ornament == 'turn', (n) => n.ornament = n.ornament == 'turn' ? null : 'turn', const Color(0xFF7E57C2)),
+      ('تأکید', c.accent || c.strong, (n) {
+        final on = n.accent || n.strong;
+        n.accent = !on;
+        n.strong = false;
+      }, const Color(0xFFFFB300)),
+      ('کشیده', c.tenuto, (n) => n.tenuto = !n.tenuto, const Color(0xFF9CCC65)),
+      ('کوتاه', c.staccato, (n) => n.staccato = !n.staccato, const Color(0xFF43A047)),
+      ('آرپژ', c.arpeggio, (n) => n.arpeggio = !n.arpeggio, const Color(0xFF26A69A)),
+      ('لغزش', c.gliss, (n) => n.gliss = !n.gliss, const Color(0xFF42A5F5)),
+      ('مکث', c.fermata, (n) => n.fermata = !n.fermata, const Color(0xFFBDBDBD)),
+      ('دست راست', c.hand == 0, (n) => n.hand = n.hand == 0 ? -1 : 0, const Color(0xFF4C8DFF)),
+      ('دست چپ', c.hand == 1, (n) => n.hand = n.hand == 1 ? -1 : 1, const Color(0xFFFF8A4C)),
+    ];
+    // اولین تکنیک روشن را در دید بیاور
+    if (scrolledFor != c) {
+      scrolledFor = c;
+      final first = items.indexWhere((e) => e.$2);
+      if (first >= 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final ctx = chipKeys[first].currentContext;
+          if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 150), alignment: .5);
+        });
+      }
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        const Text('تکنیک: '),
+        for (var i = 0; i < items.length; i++)
+          Padding(
+            key: chipKeys[i],
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                boxShadow: items[i].$2 ? [BoxShadow(color: items[i].$4.withAlpha(150), blurRadius: 10, spreadRadius: 1)] : null,
+              ),
+              child: FilterChip(
+                label: Text(items[i].$1,
+                    style: TextStyle(
+                        color: items[i].$2 ? Colors.white : null,
+                        fontWeight: items[i].$2 ? FontWeight.bold : null)),
+                selected: items[i].$2,
+                showCheckmark: false,
+                selectedColor: items[i].$4,
+                onSelected: (_) => tech(items[i].$3),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+
   Widget score(SheetPageData p) => ScoreView(
         key: scoreBox,
         score: p.score!,
@@ -1070,6 +1259,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               scrollDirection: Axis.horizontal,
               child: Row(children: [
                 TextButton(onPressed: busy ? null : load, child: const Text('باز کردن عکس / PDF / MusicXML')),
+                TextButton(onPressed: busy ? null : showHistory, child: const Text('تاریخچه')),
                 TextButton(onPressed: busy || pages.isEmpty || pages.any((p) => p.score != null) ? null : export, child: const Text('تبدیل به MusicXML')),
                 TextButton(
                     onPressed: busy || pages.isEmpty || pages.any((p) => p.score != null) ? null : convertToScore,
@@ -1119,36 +1309,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                     child: Container(width: 24, height: 24, margin: const EdgeInsets.all(3), color: c),
                   ),
               ]),
-            if (current != null)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(children: [
-                  const Text('تکنیک: '),
-                  for (final (name, on, f) in <(String, bool, void Function(SheetNote))>[
-                    ('ریز ${current!.tremolo > 0 ? current!.tremolo : ''}', current!.tremolo > 0,
-                        (n) {
-                      n.tremolo = n.tremolo >= 3 ? 0 : n.tremolo + 1;
-                      n.tremType = n.tremolo == 0 ? null : 'single';
-                    }),
-                    ('نت زینتی بالا', false, (n) => n.graces.add(SheetNote(n.x, n.y, n.s, n.staff, n.d + 1, .25)..grace = true)),
-                    ('نت زینتی پایین', false, (n) => n.graces.add(SheetNote(n.x, n.y, n.s, n.staff, n.d - 1, .25)..grace = true)),
-                    ('حذف زینتی', false, (n) => n.graces.clear()),
-                    ('تریل', current!.ornament == 'trill', (n) => n.ornament = n.ornament == 'trill' ? null : 'trill'),
-                    ('موردنت', current!.ornament == 'mordent', (n) => n.ornament = n.ornament == 'mordent' ? null : 'mordent'),
-                    ('تأکید', current!.accent, (n) => n.accent = !n.accent),
-                    ('کوتاه', current!.staccato, (n) => n.staccato = !n.staccato),
-                    ('آرپژ', current!.arpeggio, (n) => n.arpeggio = !n.arpeggio),
-                    ('لغزش', current!.gliss, (n) => n.gliss = !n.gliss),
-                    ('مکث', current!.fermata, (n) => n.fermata = !n.fermata),
-                    ('دست راست', current!.hand == 0, (n) => n.hand = n.hand == 0 ? -1 : 0),
-                    ('دست چپ', current!.hand == 1, (n) => n.hand = n.hand == 1 ? -1 : 1),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: FilterChip(label: Text(name), selected: on, onSelected: (_) => tech(f)),
-                    ),
-                ]),
-              ),
+            if (current != null) techniqueBar(current!),
             if (busy) const LinearProgressIndicator(),
             Expanded(
               // two fingers: zoom, one finger: move
