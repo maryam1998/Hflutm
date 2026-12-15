@@ -16,6 +16,9 @@ class Score {
   final List<SheetRest> rests;
   final List<double> barStarts; // start of every measure, in quarter notes
   final int fifths, beats, beatType;
+  final tempos = <double, double>{}; // beat -> bpm (from <sound tempo>)
+  final dynamics = <(double, double)>[]; // (beat, velocity 0..1)
+  final wedges = <(double, String)>[]; // (beat, crescendo | diminuendo | stop)
 }
 
 /// Alteration that the key signature gives to a note letter (0 = دو … 6 = سی).
@@ -416,7 +419,18 @@ class _ScorePainter extends CustomPainter {
       for (var l = 40; l <= n.d; l += 2) {
         c.drawLine(Offset(px - 1.1 * s, yOf(e, l)), Offset(px + 1.1 * s, yOf(e, l)), stroke(.13));
       }
-      if (n == current) c.drawCircle(Offset(px, py), 1.4 * s, Paint()..color = const Color(0x99FFC107));
+      if (n == current) {
+        // note being played: bright glow + ring so it is easy to follow
+        c.drawCircle(Offset(px, py), 2.6 * s, Paint()..color = const Color(0x33FFC107));
+        c.drawCircle(Offset(px, py), 1.8 * s, Paint()..color = const Color(0xAAFFC107));
+        c.drawCircle(
+            Offset(px, py),
+            1.8 * s,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = .35 * s
+              ..color = const Color(0xFFFF6F00));
+      }
       head(c, Offset(px, py), n.color, hollow, whole);
       final a = lay.accs[n];
       if (a != null) {

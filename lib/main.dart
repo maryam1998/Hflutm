@@ -72,19 +72,27 @@ Rect zone(Str s) {
 }
 
 final cache = <int, AudioSource>{};
+final ringing = <int, SoundHandle>{};
 
-Uint8List wav(double f) {
+/// صدای یک سیم سنتور. [hard]: ۰ مضراب نمدی نرم، ۱ معمولی، ۲ مضراب چوبی سخت.
+/// هر نت سه سیم کمی ناهم‌کوک دارد (مثل چهار سیم هر خرک)، ضربهٔ اول چوب،
+/// و تشدید جعبهٔ چوبی؛ سیم‌های بم‌تر طولانی‌تر می‌مانند.
+Uint8List wav(double f, [int hard = 1]) {
   const sr = 44100;
-  const len = sr * 8 ~/ 5;
+  final len = sr * (f < 300 ? 22 : f < 600 ? 19 : 16) ~/ 10;
   final out = Float64List(len);
   final rnd = Random(1);
-  for (final det in [1.0, 1.0025]) {
+  final k = const [.72, .45, .12][hard]; // نرمی مضراب: فیلتر پایین‌گذر روی ضربه
+  final norm = sqrt((1 + k) / (1 - k));
+  for (final det in const [1.0, 1.0022, .9981]) {
     final p = sr / (f * det) - .5;
     final n = p.ceil() + 2;
     final y = Float64List(len);
+    var prev = 0.0;
     for (var j = 0; j < len; j++) {
       if (j < n) {
-        y[j] = rnd.nextDouble() * 2 - 1;
+        prev = prev * k + (rnd.nextDouble() * 2 - 1) * (1 - k);
+        y[j] = prev * norm;
       } else {
         final x = j - p;
         final a = x.floor();
@@ -93,8 +101,40 @@ Uint8List wav(double f) {
         final v = y[a - 1] * (1 - q) + y[a] * q;
         y[j] = (u + v) * .4985;
       }
-      out[j] += y[j] * .3;
+      out[j] += y[j] * .2;
     }
+  }
+  // تق کوتاه برخورد مضراب
+  for (var j = 0; j < 240 && j < len; j++) {
+    out[j] += (rnd.nextDouble() * 2 - 1) * exp(-j / 45) * const [.05, .12, .22][hard];
+  }
+  // تشدید جعبه
+  final dry = Float64List.fromList(out);
+  void body(double hz, double q, double mix) {
+    final w = 2 * pi * hz / sr, al = sin(w) / (2 * q);
+    final b0 = al / (1 + al), a1 = -2 * cos(w) / (1 + al), a2 = (1 - al) / (1 + al);
+    var x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+    for (var j = 0; j < len; j++) {
+      final x = dry[j];
+      final yy = b0 * x - b0 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1;
+      x1 = x;
+      y2 = y1;
+      y1 = yy;
+      out[j] += yy * mix;
+    }
+  }
+
+  body(210, 5, .25);
+  body(480, 6, .18);
+  var peak = 1e-6;
+  for (var j = 0; j < len; j++) {
+    peak = max(peak, out[j].abs());
+  }
+  final g = .8 / peak;
+  const tail = 3000;
+  for (var j = 0; j < len; j++) {
+    out[j] *= g * (j > len - tail ? (len - j) / tail : 1);
   }
   final d = ByteData(44 + len * 2);
   void tag(int at, String s) {
@@ -121,10 +161,25 @@ Uint8List wav(double f) {
   return d.buffer.asUint8List();
 }
 
-Future<void> pluck(Str s, [double volume = 1]) async {
-  final key = (s.freq * 100).round();
-  final src = cache[key] ??= await SoLoud.instance.loadMem('$key.wav', wav(s.freq));
-  SoLoud.instance.play(src, volume: volume);
+void _fade(SoundHandle h, int ms) {
+  SoLoud.instance.fadeVolume(h, 0, Duration(milliseconds: ms));
+  SoLoud.instance.scheduleStop(h, Duration(milliseconds: ms + 10));
+}
+
+Future<void> pluck(Str s, [double volume = 1, int hard = 1]) async {
+  final id = (s.freq * 100).round();
+  final key = id * 3 + hard;
+  final src = cache[key] ??= await SoLoud.instance.loadMem('$key.wav', wav(s.freq, hard));
+  // ضربهٔ تازه روی همان سیم: صدای قبلی نرم محو می‌شود (ریز طبیعی می‌ماند)
+  final old = ringing[id];
+  if (old != null) _fade(old, 220);
+  ringing[id] = await SoLoud.instance.play(src, volume: volume);
+}
+
+/// دست یا انگشت روی سیم: صدا را زود قطع می‌کند (نت کوتاه)
+void damp(Str s, [int ms = 110]) {
+  final h = ringing.remove((s.freq * 100).round());
+  if (h != null) _fade(h, ms);
 }
 
 class Home extends StatefulWidget {
@@ -253,7 +308,9 @@ class _HomeState extends State<Home> {
                 child: SheetPlayerPage(
                     bpm: bpm,
                     label: (r, n) => strings.firstWhere((s) => s.r == r && s.n == n).label,
-                    onPluck: (r, n) => pluck(strings.firstWhere((s) => s.r == r && s.n == n))))));
+                    onPluck: (r, n) => pluck(strings.firstWhere((s) => s.r == r && s.n == n)),
+                    onStrike: (r, n, v, hard) => pluck(strings.firstWhere((s) => s.r == r && s.n == n), v, hard),
+                    onDamp: (r, n) => damp(strings.firstWhere((s) => s.r == r && s.n == n))))));
     if (notes == null || !mounted) return;
     setState(() {
       text.text = notes;

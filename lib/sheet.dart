@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 
 import 'engrave.dart';
+import 'santur_play.dart';
 
 // «نت به آهنگ»: خواندن نت چاپی (کلید سل) از عکس یا PDF و نواختن آن
 
@@ -28,6 +29,15 @@ class SheetNote {
   double at = 0, dur = 0; // MusicXML: onset and written length in quarter notes
   int voice = 1, alter = 0, bar = 0;
   bool up = true, tieStart = false, tiedStop = false;
+  // تکنیک‌های سنتور
+  final graces = <SheetNote>[]; // نت‌های زینتی پیش از این نت
+  bool grace = false, slash = true; // اگر خود نت زینتی است (slash = کوتاه)
+  int tremolo = 0; // تعداد خط ریز (۰ = ندارد)
+  String? tremType; // single / start / stop
+  String? ornament; // trill, mordent, imordent, turn
+  bool accent = false, strong = false, staccato = false, tenuto = false;
+  bool fermata = false, arpeggio = false, gliss = false;
+  int hand = -1; // ۰ راست، ۱ چپ، -۱ خودکار
   Color? custom; // chosen by the user
   Color get color => custom ?? noteColors[n];
   int get n => d % 7;
@@ -390,6 +400,10 @@ Score parseMusicXml(String xml) {
   final notes = <SheetNote>[];
   final rests = <SheetRest>[];
   final starts = <double>[];
+  final tempos = <double, double>{};
+  final dyns = <(double, double)>[];
+  final wedges = <(double, String)>[];
+  final pendingGraces = <SheetNote>[];
   var divisions = 1.0, start = 0.0, fifths = 0, beats = 4, beatType = 4;
   var keyed = false, timed = false;
   for (final m in RegExp(r'<measure\b.*?</measure>', dotAll: true).allMatches(part)) {
@@ -406,14 +420,40 @@ Score parseMusicXml(String xml) {
       timed = true;
     }
     var now = start, last = start, end = start;
-    final items = RegExp(r'<(divisions|note|backup|forward)\b[^>]*>(.*?)</\1>', dotAll: true);
+    // <sound tempo> outside any <direction> applies at the start of the measure
+    final loose = text.replaceAll(RegExp(r'<direction\b.*?</direction>', dotAll: true), '');
+    for (final s in RegExp(r'<sound[^>]*tempo="([0-9.]+)"').allMatches(loose)) {
+      tempos[start] = double.parse(s.group(1)!);
+    }
+    final items = RegExp(r'<(divisions|note|backup|forward|direction)\b[^>]*>(.*?)</\1>', dotAll: true);
     for (final e in items.allMatches(text)) {
       final kind = e.group(1)!, body = e.group(2)!;
       if (kind == 'divisions') {
         divisions = double.parse(body.trim());
         continue;
       }
-      if (body.contains('<grace')) continue;
+      if (kind == 'direction') {
+        final tp = RegExp(r'<sound[^>]*tempo="([0-9.]+)"').firstMatch(body)?.group(1);
+        if (tp != null) tempos[now] = double.parse(tp);
+        for (final e in _dynLevel.entries) {
+          if (body.contains('<${e.key}/>')) dyns.add((now, e.value));
+        }
+        final w = RegExp(r'<wedge\s+type="(crescendo|diminuendo|stop)"').firstMatch(body)?.group(1);
+        if (w != null) wedges.add((now, w));
+        continue;
+      }
+      if (body.contains('<grace')) {
+        // نت زینتی: وقت نمی‌گیرد؛ به نت بعدی می‌چسبد
+        final st = tag(body, 'staff');
+        final gs = tag(body, 'step'), go = tag(body, 'octave');
+        if (gs != null && go != null && (st == null || st == '1')) {
+          pendingGraces.add(SheetNote(now * 100, 0, 1, 0, int.parse(go) * 7 + 'CDEFGAB'.indexOf(gs), .25)
+            ..grace = true
+            ..slash = !RegExp(r'<grace[^>]*slash="no"').hasMatch(body)
+            ..at = now);
+        }
+        continue;
+      }
       final length = double.parse(tag(body, 'duration') ?? '0') / divisions;
       if (kind == 'backup') {
         now -= length;
@@ -435,19 +475,26 @@ Score parseMusicXml(String xml) {
       if (staff != null && staff != '1') continue;
       final voice = int.tryParse(tag(body, 'voice') ?? '1') ?? 1;
       if (body.contains('<rest')) {
+        pendingGraces.clear();
         rests.add(SheetRest(at, length, voice, bar));
         continue;
       }
       final step = tag(body, 'step'), octave = tag(body, 'octave');
       if (step == null || octave == null) continue;
-      notes.add(SheetNote(at * 100, 0, 1, 0, int.parse(octave) * 7 + 'CDEFGAB'.indexOf(step), length)
+      final note = SheetNote(at * 100, 0, 1, 0, int.parse(octave) * 7 + 'CDEFGAB'.indexOf(step), length)
         ..at = at
         ..dur = length
         ..voice = voice
         ..bar = bar
         ..alter = double.parse(tag(body, 'alter') ?? '0').round()
         ..tiedStop = RegExp(r'<tie\s+type="stop"').hasMatch(body)
-        ..tieStart = RegExp(r'<tie\s+type="start"').hasMatch(body));
+        ..tieStart = RegExp(r'<tie\s+type="start"').hasMatch(body);
+      readTechniques(note, body);
+      if (pendingGraces.isNotEmpty) {
+        note.graces.addAll(pendingGraces);
+        pendingGraces.clear();
+      }
+      notes.add(note);
     }
     start = end;
   }
@@ -459,12 +506,55 @@ Score parseMusicXml(String xml) {
     if (i + 1 < sounding.length && sounding[i + 1].at > sounding[i].at) next = sounding[i + 1].at;
     sounding[i].beats = max(.125, next - sounding[i].at);
   }
-  return Score(notes, rests, starts, fifths, beats, beatType);
+  return Score(notes, rests, starts, fifths, beats, beatType)
+    ..tempos.addAll(tempos)
+    ..dynamics.addAll(dyns)
+    ..wedges.addAll(wedges);
+}
+
+const _dynLevel = <String, double>{
+  'pppp': .2, 'ppp': .28, 'pp': .38, 'p': .5, 'mp': .62, 'mf': .74,
+  'f': .86, 'ff': .95, 'fff': 1.0, 'sf': 1.0, 'sfz': 1.0, 'fp': .6,
+};
+
+/// Techniques written on one <note> of a MusicXML score.
+void readTechniques(SheetNote n, String body) {
+  final trem = RegExp(r'<tremolo[^>]*type="(\w+)"').firstMatch(body)?.group(1) ??
+      (body.contains('<tremolo') ? 'single' : null);
+  if (trem != null) {
+    n.tremType = trem == 'unmeasured' ? 'single' : trem;
+    n.tremolo = int.tryParse(RegExp(r'<tremolo[^>]*>(\d)</tremolo>').firstMatch(body)?.group(1) ?? '') ?? 3;
+  }
+  n
+    ..accent = body.contains('<accent') || body.contains('<soft-accent')
+    ..strong = body.contains('<strong-accent')
+    ..staccato = body.contains('<staccato') || body.contains('<staccatissimo') || body.contains('<spiccato')
+    ..tenuto = body.contains('<tenuto')
+    ..fermata = body.contains('<fermata')
+    ..arpeggio = body.contains('<arpeggiate')
+    ..gliss = RegExp(r'<(glissando|slide)[^>]*type="start"').hasMatch(body);
+  if (body.contains('<trill-mark') || body.contains('<shake') || body.contains('<wavy-line')) {
+    n.ornament = 'trill';
+  } else if (body.contains('<inverted-mordent')) {
+    n.ornament = 'imordent';
+  } else if (body.contains('<mordent')) {
+    n.ornament = 'mordent';
+  } else if (body.contains('<turn') || body.contains('<delayed-turn') || body.contains('<inverted-turn')) {
+    n.ornament = 'turn';
+  }
+  // V (up-bow) = left hand, down-bow = right hand
+  if (body.contains('<up-bow')) n.hand = 1;
+  if (body.contains('<down-bow')) n.hand = 0;
 }
 
 class SheetPlayerPage extends StatefulWidget {
-  const SheetPlayerPage({super.key, required this.onPluck, required this.label, required this.bpm});
+  const SheetPlayerPage(
+      {super.key, required this.onPluck, required this.label, required this.bpm, this.onStrike, this.onDamp});
   final void Function(int r, int n) onPluck;
+  /// ضربهٔ سنتوری با شدت و نوع مضراب (۰ نرم، ۱ معمولی، ۲ سخت)
+  final void Function(int r, int n, double v, int hard)? onStrike;
+  /// خاموش‌کردن سیم (نت کوتاه)
+  final void Function(int r, int n)? onDamp;
   final String Function(int r, int n) label;
   final double bpm;
   @override
@@ -479,6 +569,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   String info = 'عکس یا PDF نت (کلید سل) را انتخاب کن';
   bool busy = false;
   bool showNames = true;
+  bool santur = true; // اجرای حرفه‌ای سنتور با همهٔ تکنیک‌ها
   final view = TransformationController();
   final content = GlobalKey();
   final scoreBox = GlobalKey();
@@ -589,15 +680,18 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       } else {
         await add(await _decode(bytes));
       }
-      info = all.isEmpty ? 'نتی پیدا نشد؛ تصویر واضح و صاف‌تری بده' : '${all.length} نت پیدا شد. برای اصلاح روی هر نت بزن';
+      final found = techniqueSummary(all);
+      info = all.isEmpty
+          ? 'نتی پیدا نشد؛ تصویر واضح و صاف‌تری بده'
+          : '${all.length} نت پیدا شد. برای اصلاح روی هر نت بزن${found.isEmpty ? '' : ' | $found'}';
     } catch (e) {
       info = 'خطا در خواندن فایل: $e';
     }
     if (mounted) setState(() => busy = false);
   }
 
-  /// Recognized (and corrected) notes as a MusicXML file with measures, key, meter and two voices.
-  Future<void> export() async {
+  /// Asks key, meter and voices before converting.
+  Future<(int, String, bool)?> askSpecs() async {
     var fifths = 0, meter = '4/4';
     var voices = all.where((n) => n.up).length > 3 && all.where((n) => !n.up).length > 3;
     final ok = await showDialog<bool>(
@@ -634,7 +728,11 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         ),
       ),
     );
-    if (ok != true) return;
+    return ok == true ? (fifths, meter, voices) : null;
+  }
+
+  /// Recognized (and corrected) notes as MusicXML with measures, key, meter, two voices and the santur techniques.
+  String buildXml(int fifths, String meter, bool voices) {
     const types = {1: '32nd', 2: '16th', 4: 'eighth', 8: 'quarter', 16: 'half', 32: 'whole'};
     (String, int) voiceXml(List<SheetNote> ns, int voice) {
       ns.sort((a, b) => a.x.compareTo(b.x));
@@ -655,10 +753,43 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         }
         for (var k = 0; k < g.length; k++) {
           final n = g[k], a = keyAlter(n.n, fifths);
+          if (k == 0) {
+            for (final gr in n.graces) {
+              final ga = keyAlter(gr.n, fifths);
+              out.write('<note><grace${gr.slash ? ' slash="yes"' : ''}/><pitch><step>${'CDEFGAB'[gr.n]}</step>'
+                  '${ga != 0 ? '<alter>$ga</alter>' : ''}<octave>${gr.d ~/ 7}</octave></pitch>'
+                  '<voice>$voice</voice><type>16th</type></note>');
+            }
+          }
+          final art = [
+            if (n.strong) '<strong-accent/>' else if (n.accent) '<accent/>',
+            if (n.staccato) '<staccato/>',
+            if (n.tenuto) '<tenuto/>',
+          ].join();
+          final orn = [
+            if (n.tremolo > 0 && n.tremType != 'stop') '<tremolo type="${n.tremType ?? 'single'}">${n.tremolo}</tremolo>',
+            if (n.ornament == 'trill') '<trill-mark/>',
+            if (n.ornament == 'mordent') '<mordent/>',
+            if (n.ornament == 'imordent') '<inverted-mordent/>',
+            if (n.ornament == 'turn') '<turn/>',
+          ].join();
+          final tech = n.hand == 1 ? '<up-bow/>' : n.hand == 0 ? '<down-bow/>' : '';
+          final extra = [
+            if (n.fermata) '<fermata/>',
+            if (n.arpeggio) '<arpeggiate/>',
+            if (n.gliss) '<glissando type="start" number="1"/>',
+          ].join();
+          final notations = [
+            if (art.isNotEmpty) '<articulations>$art</articulations>',
+            if (orn.isNotEmpty) '<ornaments>$orn</ornaments>',
+            if (tech.isNotEmpty) '<technical>$tech</technical>',
+            extra,
+          ].join();
           out.write('<note>${k > 0 ? '<chord/>' : ''}<pitch><step>${'CDEFGAB'[n.n]}</step>'
               '${a != 0 ? '<alter>$a</alter>' : ''}<octave>${n.d ~/ 7}</octave></pitch>'
               '<duration>$len</duration><voice>$voice</voice><type>${types[base]}</type>'
-              '${len * 2 == base * 3 ? '<dot/>' : ''}<stem>${voice == 1 ? 'up' : 'down'}</stem></note>');
+              '${len * 2 == base * 3 ? '<dot/>' : ''}<stem>${voice == 1 ? 'up' : 'down'}</stem>'
+              '${notations.isEmpty ? '' : '<notations>$notations</notations>'}</note>');
         }
         total += len;
       }
@@ -690,10 +821,56 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       number++;
     }
     out.write('</part></score-partwise>');
-    await Printing.sharePdf(bytes: Uint8List.fromList(utf8.encode('$out')), filename: 'santur.musicxml');
+    return '$out';
+  }
+
+  Future<void> export() async {
+    final spec = await askSpecs();
+    if (spec == null) return;
+    final xml = buildXml(spec.$1, spec.$2, spec.$3);
+    await Printing.sharePdf(bytes: Uint8List.fromList(utf8.encode(xml)), filename: 'santur.musicxml');
+  }
+
+  List<SheetPageData>? rasterBackup;
+
+  /// Photo/PDF notes -> MusicXML (in memory) -> engraved score that plays with all santur techniques.
+  Future<void> convertToScore() async {
+    final spec = await askSpecs();
+    if (spec == null) return;
+    try {
+      final sc = parseMusicXml(buildXml(spec.$1, spec.$2, spec.$3));
+      run++;
+      setState(() {
+        rasterBackup = List.of(pages);
+        pages
+          ..clear()
+          ..add(SheetPageData(Uint8List(0), 0, 0, sc.notes)..score = sc);
+        keys.clear();
+        current = null;
+        edits++;
+        info = 'نت به MusicXML تبدیل شد. حالا پخش با تکنیک‌های سنتور';
+      });
+    } catch (e) {
+      setState(() => info = 'خطا در تبدیل: $e');
+    }
+  }
+
+  void backToImage() {
+    final back = rasterBackup;
+    if (back == null) return;
+    run++;
+    setState(() {
+      pages
+        ..clear()
+        ..addAll(back);
+      rasterBackup = null;
+      keys.clear();
+      current = null;
+    });
   }
 
   Future<void> play() async {
+    if (santur && all.isNotEmpty) return playSantur();
     final id = ++run;
     final list = groups;
     var from = list.indexWhere((g) => g.contains(current));
@@ -707,6 +884,74 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       }
       await Future.delayed(Duration(milliseconds: (60000 / bpm * g.map((n) => n.beats).reduce(min)).round()));
     }
+  }
+
+  /// اجرای فهرست ضربه‌ها با ساعت دقیق (نه جمع‌شدن تأخیرها)
+  Future<void> perform(List<Strike> strikes, int from, int id) async {
+    if (strikes.isEmpty) return;
+    final origin = strikes[from].ms;
+    final sw = Stopwatch()..start();
+    for (var i = from; i < strikes.length; i++) {
+      final s = strikes[i];
+      final wait = s.ms - origin - sw.elapsedMilliseconds;
+      if (wait > 2) await Future.delayed(Duration(milliseconds: wait.floor()));
+      if (!mounted || id != run) return;
+      if (s.damp) {
+        widget.onDamp?.call(s.r, s.n);
+        continue;
+      }
+      final strike = widget.onStrike;
+      if (strike != null) {
+        strike(s.r, s.n, s.v, s.hard);
+      } else {
+        widget.onPluck(s.r, s.n);
+      }
+      final note = s.note;
+      if (note != null) {
+        setState(() {
+          current = note;
+          if (s.label.isNotEmpty) info = s.label;
+        });
+        follow(note);
+      }
+    }
+  }
+
+  Future<void> playSantur() async {
+    final id = ++run;
+    final score = pages.isNotEmpty ? pages.first.score : null;
+    final strikes = buildSantur(score: score, groups: groups, bpm: bpm);
+    var from = 0;
+    final cur = current;
+    if (cur != null) {
+      final i = strikes.indexWhere((s) => s.note == cur);
+      if (i > 0 && i < strikes.length - 1) {
+        from = i;
+        // نت زینتی درست پیش از نت انتخابی هم شنیده شود
+        while (from > 0 && strikes[from - 1].grace) {
+          from--;
+        }
+      }
+    }
+    await perform(strikes, from, id);
+  }
+
+  /// شنیدن یک نت با تکنیک‌هایش
+  void preview(SheetNote n) {
+    final id = ++run;
+    perform(buildSantur(groups: [
+      [n]
+    ], bpm: bpm), 0, id);
+  }
+
+  void tech(void Function(SheetNote) f) {
+    final n = current;
+    if (n == null) return;
+    setState(() {
+      f(n);
+      edits++;
+    });
+    preview(n);
   }
 
   void edit(void Function(SheetNote) f) {
@@ -783,7 +1028,10 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                     decoration: BoxDecoration(
                       color: n.color.withAlpha(190),
                       borderRadius: BorderRadius.all(Radius.elliptical(n.s * .65 * k, n.s * .5 * k)),
-                      border: n == current ? Border.all(color: Colors.black, width: 2) : null,
+                      border: n == current ? Border.all(color: const Color(0xFFFF6F00), width: 3) : null,
+                      boxShadow: n == current
+                          ? [BoxShadow(color: const Color(0xFFFFC107), blurRadius: n.s * k * 1.2, spreadRadius: n.s * k * .6)]
+                          : null,
                     ),
                   ),
                 ),
@@ -823,8 +1071,15 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               child: Row(children: [
                 TextButton(onPressed: busy ? null : load, child: const Text('باز کردن عکس / PDF / MusicXML')),
                 TextButton(onPressed: busy || pages.isEmpty || pages.any((p) => p.score != null) ? null : export, child: const Text('تبدیل به MusicXML')),
+                TextButton(
+                    onPressed: busy || pages.isEmpty || pages.any((p) => p.score != null) ? null : convertToScore,
+                    child: const Text('تبدیل و اجرا با تکنیک‌ها')),
+                if (rasterBackup != null) TextButton(onPressed: backToImage, child: const Text('بازگشت به عکس')),
                 IconButton(tooltip: 'پخش', onPressed: busy ? null : play, icon: const Icon(Icons.play_arrow)),
                 IconButton(tooltip: 'توقف', onPressed: () => run++, icon: const Icon(Icons.stop)),
+                TextButton(
+                    onPressed: () => setState(() => santur = !santur),
+                    child: Text(santur ? 'اجرای سنتوری: روشن' : 'اجرای ساده')),
                 Text('تمپو ${bpm.round()}'),
                 SizedBox(width: 130, child: Slider(value: bpm, min: 40, max: 160, onChanged: (v) => setState(() => bpm = v))),
                 TextButton(
@@ -851,7 +1106,10 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                     child: const Text('ارسال به سنتور')),
               ]),
             ),
-            Text(current == null ? info : '${widget.label(current!.r, current!.n)} | کشش ${current!.beats}'),
+            Text(current == null
+                ? info
+                : '${widget.label(current!.r, current!.n)} | کشش ${current!.beats}'
+                    '${techniqueLabel(current!).isEmpty ? '' : ' | ${techniqueLabel(current!)}'}'),
             if (current != null)
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Text('رنگ نت: '),
@@ -861,6 +1119,36 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                     child: Container(width: 24, height: 24, margin: const EdgeInsets.all(3), color: c),
                   ),
               ]),
+            if (current != null)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  const Text('تکنیک: '),
+                  for (final (name, on, f) in <(String, bool, void Function(SheetNote))>[
+                    ('ریز ${current!.tremolo > 0 ? current!.tremolo : ''}', current!.tremolo > 0,
+                        (n) {
+                      n.tremolo = n.tremolo >= 3 ? 0 : n.tremolo + 1;
+                      n.tremType = n.tremolo == 0 ? null : 'single';
+                    }),
+                    ('نت زینتی بالا', false, (n) => n.graces.add(SheetNote(n.x, n.y, n.s, n.staff, n.d + 1, .25)..grace = true)),
+                    ('نت زینتی پایین', false, (n) => n.graces.add(SheetNote(n.x, n.y, n.s, n.staff, n.d - 1, .25)..grace = true)),
+                    ('حذف زینتی', false, (n) => n.graces.clear()),
+                    ('تریل', current!.ornament == 'trill', (n) => n.ornament = n.ornament == 'trill' ? null : 'trill'),
+                    ('موردنت', current!.ornament == 'mordent', (n) => n.ornament = n.ornament == 'mordent' ? null : 'mordent'),
+                    ('تأکید', current!.accent, (n) => n.accent = !n.accent),
+                    ('کوتاه', current!.staccato, (n) => n.staccato = !n.staccato),
+                    ('آرپژ', current!.arpeggio, (n) => n.arpeggio = !n.arpeggio),
+                    ('لغزش', current!.gliss, (n) => n.gliss = !n.gliss),
+                    ('مکث', current!.fermata, (n) => n.fermata = !n.fermata),
+                    ('دست راست', current!.hand == 0, (n) => n.hand = n.hand == 0 ? -1 : 0),
+                    ('دست چپ', current!.hand == 1, (n) => n.hand = n.hand == 1 ? -1 : 1),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: FilterChip(label: Text(name), selected: on, onSelected: (_) => tech(f)),
+                    ),
+                ]),
+              ),
             if (busy) const LinearProgressIndicator(),
             Expanded(
               // two fingers: zoom, one finger: move
