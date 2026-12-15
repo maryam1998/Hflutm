@@ -41,11 +41,14 @@ jobs:
           git push
 
       - uses: actions/setup-java@v5
+        if: github.event_name == 'workflow_dispatch'
         with: {distribution: temurin, java-version: '21'}
       - uses: subosito/flutter-action@v2
+        if: github.event_name == 'workflow_dispatch'
         with: {channel: stable}
 
       - name: Prepare Android project
+        if: github.event_name == 'workflow_dispatch'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -91,6 +94,7 @@ jobs:
           PY
 
       - name: Build
+        if: github.event_name == 'workflow_dispatch'
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
@@ -111,16 +115,19 @@ jobs:
           cp build/app/outputs/bundle/release/app-release.aab out/santur.aab
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
         with:
           path: out/santur.apk
           archive: false
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
         with:
           path: out/santur-32bit.apk
           archive: false
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
         with:
           path: out/santur.aab
           archive: false
