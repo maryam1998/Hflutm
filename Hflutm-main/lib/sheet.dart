@@ -8,6 +8,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'engrave.dart';
 import 'santur_play.dart';
@@ -633,6 +634,97 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       XTypeGroup(label: 'score', mimeTypes: ['*/*'])
     ]);
     if (file == null || !mounted) return;
+    final Uint8List data;
+    try {
+      data = await file.readAsBytes();
+    } catch (e) {
+      if (mounted) setState(() => info = 'خطا در خواندن فایل: $e');
+      return;
+    }
+    await openBytes(file.name, data, save: true);
+  }
+
+  // ---- تاریخچهٔ فایل‌ها ----
+  static const _histKey = 'sheet_history';
+
+  Future<List<Map<String, dynamic>>> historyIndex() async {
+    final p = await SharedPreferences.getInstance();
+    try {
+      return [for (final e in jsonDecode(p.getString(_histKey) ?? '[]') as List) Map<String, dynamic>.from(e as Map)];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// فایل واردشده را در تاریخچه نگه می‌دارد (نسخهٔ تکراری جایگزین می‌شود)
+  Future<bool> saveHistory(String name, Uint8List bytes) async {
+    if (bytes.length > 4 * 1024 * 1024) return false;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final idx = await historyIndex();
+      for (final e in idx.where((e) => e['name'] == name && e['size'] == bytes.length).toList()) {
+        await p.remove('sheet_file_${e['id']}');
+        idx.remove(e);
+      }
+      final id = DateTime.now().millisecondsSinceEpoch.toString();
+      await p.setString('sheet_file_$id', base64Encode(bytes));
+      idx.insert(0, {'id': id, 'name': name, 'size': bytes.length, 'ts': DateTime.now().millisecondsSinceEpoch});
+      while (idx.length > 30) {
+        final old = idx.removeLast();
+        await p.remove('sheet_file_${old['id']}');
+      }
+      await p.setString(_histKey, jsonEncode(idx));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> showHistory() async {
+    final p = await SharedPreferences.getInstance();
+    final idx = await historyIndex();
+    if (!mounted) return;
+    String two(int v) => v.toString().padLeft(2, '0');
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (c) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (c, set) => SafeArea(
+            child: idx.isEmpty
+                ? const SizedBox(height: 120, child: Center(child: Text('تاریخچه خالی است')))
+                : ListView(shrinkWrap: true, children: [
+                    for (final e in idx)
+                      ListTile(
+                        title: Text('${e['name']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(() {
+                          final d = DateTime.fromMillisecondsSinceEpoch((e['ts'] as num).toInt());
+                          return '${d.year}/${two(d.month)}/${two(d.day)}  ${two(d.hour)}:${two(d.minute)}';
+                        }()),
+                        onTap: () {
+                          final b = p.getString('sheet_file_${e['id']}');
+                          Navigator.pop(c);
+                          if (b != null) openBytes('${e['name']}', base64Decode(b));
+                        },
+                        trailing: IconButton(
+                          tooltip: 'حذف از تاریخچه',
+                          icon: const Icon(Icons.close),
+                          onPressed: () async {
+                            await p.remove('sheet_file_${e['id']}');
+                            idx.remove(e);
+                            await p.setString(_histKey, jsonEncode(idx));
+                            set(() {});
+                          },
+                        ),
+                      ),
+                  ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> openBytes(String name, Uint8List bytes, {bool save = false}) async {
     run++;
     setState(() {
       busy = true;
@@ -643,7 +735,6 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       view.value = Matrix4.identity();
     });
     try {
-      final bytes = await file.readAsBytes();
       Future<void> add((Uint8List, int, int) raw) async {
         final p = await compute(readSheet, raw);
         final base = all.isEmpty ? 0 : all.map((n) => n.bar).reduce(max) + 1;
@@ -656,7 +747,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         if (mounted) setState(() => pages.add(p));
       }
 
-      final lower = file.name.toLowerCase();
+      final lower = name.toLowerCase();
       final zipped = bytes.length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B;
       final head = utf8.decode(bytes.sublist(0, min(bytes.length, 600)), allowMalformed: true);
       if (zipped || lower.endsWith('xml') || head.contains('<?xml') || head.contains('<score-partwise')) {
@@ -687,6 +778,9 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       info = all.isEmpty
           ? 'نتی پیدا نشد؛ تصویر واضح و صاف‌تری بده'
           : '${all.length} نت پیدا شد. برای اصلاح روی هر نت بزن${found.isEmpty ? '' : ' | $found'}';
+      if (save && all.isNotEmpty && !await saveHistory(name, bytes)) {
+        info = '$info | ذخیره در تاریخچه ممکن نشد';
+      }
     } catch (e) {
       info = 'خطا در خواندن فایل: $e';
     }
@@ -1143,6 +1237,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               scrollDirection: Axis.horizontal,
               child: Row(children: [
                 TextButton(onPressed: busy ? null : load, child: const Text('باز کردن عکس / PDF / MusicXML')),
+                TextButton(onPressed: busy ? null : showHistory, child: const Text('تاریخچه')),
                 TextButton(onPressed: busy || pages.isEmpty || pages.any((p) => p.score != null) ? null : export, child: const Text('تبدیل به MusicXML')),
                 TextButton(
                     onPressed: busy || pages.isEmpty || pages.any((p) => p.score != null) ? null : convertToScore,
