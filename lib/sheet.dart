@@ -360,11 +360,26 @@ SheetPageData readSheet((Uint8List, int, int) args) {
         ..up = up
         ..bar = barBase + barX.where((v) => v < b.cx).length);
     }
+    _dropMeterHeads(img, w, rh, s, st[0].$1 - top, si, notes);
     _readMarks(img, w, rh, s, top, left + s * 3.5, notes.where((n) => n.staff == si).toList());
     final here = notes.where((n) => n.staff == si);
     if (here.isNotEmpty) barBase = here.map((n) => n.bar).reduce(max) + 1;
   }
   return SheetPageData(rgba, w, h, notes);
+}
+
+/// عددهای کسر میزان (مثل ۶/۸) نباید نت حساب شوند
+void _dropMeterHeads(Uint8List img, int w, int rh, double s, double staffTop, int staff, List<SheetNote> notes) {
+  final blobs = _blobs(img, w, rh).where((b) => b.w >= s * .8 && b.w <= s * 2.4 && b.area > b.w * b.h * .22).toList();
+  bool digit(_Blob b, double y) => b.h >= s * 1.4 && b.h <= s * 3 && (b.y0 - y).abs() < s * .5;
+  for (final a in blobs) {
+    // دو عدد جدا روی هم، یا دو عدد چسبیده به هم
+    final joined = a.area > a.w * a.h * .4 && a.h >= s * 3.4 && a.h <= s * 4.5 && (a.y0 - staffTop).abs() < s * .5;
+    final pair = digit(a, staffTop) && blobs.any((b) => digit(b, staffTop + s * 2) && (b.cx - a.cx).abs() < s * .6);
+    if (joined || pair) {
+      notes.removeWhere((n) => n.staff == staff && n.x > a.x0 - s * .5 && n.x < a.x1 + s * .5);
+    }
+  }
 }
 
 /// علامت‌های تکنیک از روی تصویر (خطوط حامل از img پاک شده‌اند):
@@ -386,6 +401,21 @@ void _readMarks(Uint8List img, int w, int rh, double s, int top, double skip, Li
   Iterable<SheetNote> under(_Blob b, double dx) => notes.where((n) => (n.x - b.cx).abs() < dx);
   final blobs = _blobs(img, w, rh);
   final dots = blobs.where((b) => b.w >= s * .2 && b.w <= s * .6 && b.h >= s * .2 && b.h <= s * .6 && b.area > b.w * b.h * .6).toList();
+
+  // tr: یک t باریک و بلند، و کنارش r کوتاه‌تر؛ هر دو بالای سر نت
+  for (final t in blobs) {
+    if (t.cx < skip || t.w < s * .3 || t.w > s * .9 || t.h < s * .9 || t.h > s * 2 || t.h < t.w * 1.4) continue;
+    for (final r in blobs) {
+      final gap = r.x0 - t.x1;
+      if (gap < -s * .2 || gap > s * .5 || r.w < s * .3 || r.w > s * 1.1) continue;
+      if (r.h < t.h * .5 || r.h > t.h * .9 || (r.y1 - t.y1).abs() > s * .35) continue;
+      // r: گوشهٔ پایین راست خالی است
+      if (ink(r, .65, 1, .65, 1)) continue;
+      for (final n in notes.where((n) => (n.x - t.x1).abs() < s * 1.5 && t.y1 + top < n.y - s)) {
+        n.ornament = 'trill';
+      }
+    }
+  }
 
   final arcs = <_Blob>[];
   for (final b in blobs) {
