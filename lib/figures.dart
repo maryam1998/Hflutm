@@ -1,17 +1,30 @@
 import 'package:flutter/material.dart';
 
 /// تصویرهای «مسیر آموزش»: شمارهٔ نکته -> تصویری که زیر آن می‌آید.
+const _notes = 'نت‌خوانی: نام نت‌ها و علامت‌ها';
+const _lengths = 'کشش نت‌ها (گرد، سفید، سیاه، چنگ…)';
+const _rests = 'سکوت‌ها (نزن، ولی بشمار)';
+
 List<Widget> lessonFigures(String lesson, int point) => [
+      if (lesson == _notes && point == 1) const _Figure(_Music(_scale, 380), 'نت‌ها روی حامل (از چپ به راست بخوان)', height: 380),
+      if (lesson == _notes && point == 3) const _Figure(_Music(_accidentals, 300), 'علامت‌های تغییردهنده', height: 300),
+      if (lesson == _lengths && point == 1) const _Figure(_Music(_values, 340), 'شکل هر نت و تعداد ضرب', height: 340),
+      if (lesson == _lengths && point == 2) const _Figure(_Music(_halves, 440), 'هر ردیف، نصف ردیف بالایی', height: 440),
+      if (lesson == _lengths && point == 5) const _Figure(_Music(_dotTie, 300), 'نقطه و خط پیوند', height: 300),
+      if (lesson == _lengths && point == 6) const _Figure(_Music(_beams, 300), 'پرچم و بند', height: 300),
+      if (lesson == _rests && point == 0) const _Figure(_Music(_restValues, 340), 'شکل هر سکوت و تعداد ضرب', height: 340),
+      if (lesson == _rests && point == 1) const _Figure(_Music(_restPlace, 300), 'جای سکوت گرد و سفید', height: 300),
       if (lesson == 'آشنایی با سنتور و اجزای آن' && point == 1) const _Figure(_Santur(false), 'اجزای سنتور'),
       if (lesson == 'آشنایی با سنتور و اجزای آن' && point == 2) const _Figure(_Santur(true), 'سه ناحیهٔ صدا و جای ضربه'),
     ];
 
 class _Figure extends StatelessWidget {
-  const _Figure(this.painter, this.caption);
+  const _Figure(this.painter, this.caption, {this.height = 560});
+  final double height;
   final CustomPainter painter;
   final String caption;
 
-  Widget get picture => AspectRatio(aspectRatio: 1080 / 560, child: CustomPaint(painter: painter));
+  Widget get picture => AspectRatio(aspectRatio: 1080 / height, child: CustomPaint(painter: painter));
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -114,4 +127,220 @@ class _Santur extends CustomPainter {
       label('سیم زرد', const Offset(870, 525), const Offset(850, 444), yellow);
     }
   }
+}
+
+const _gold = Color(0xFFFFBE33);
+
+class _Music extends CustomPainter {
+  const _Music(this.draw, this.height);
+  final void Function(_Pen) draw;
+  final double height;
+
+  @override
+  bool shouldRepaint(_Music old) => old.draw != draw;
+
+  @override
+  void paint(Canvas c, Size size) {
+    c.scale(size.width / 1080);
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, 1080, height), const Radius.circular(16)),
+        Paint()..color = const Color(0xFF1D1924));
+    draw(_Pen(c));
+  }
+}
+
+class _Pen {
+  _Pen(this.c);
+  final Canvas c;
+
+  Paint stroke(double w, [Color color = Colors.white]) => Paint()
+    ..color = color
+    ..strokeWidth = w
+    ..strokeCap = StrokeCap.round
+    ..style = PaintingStyle.stroke;
+  Paint get fill => Paint()..color = Colors.white;
+
+  void line(double x1, double y1, double x2, double y2, [double w = 3, Color color = Colors.white]) =>
+      c.drawLine(Offset(x1, y1), Offset(x2, y2), stroke(w, color));
+
+  void text(String s, double x, double y, [Color color = _gold, double size = 34]) {
+    final t = TextPainter(
+        text: TextSpan(text: s, style: TextStyle(fontSize: size, color: color, fontWeight: FontWeight.bold)),
+        textDirection: TextDirection.rtl)
+      ..layout();
+    t.paint(c, Offset(x - t.width / 2, y - t.height / 2));
+  }
+
+  /// kind: 0 گرد، 1 سفید، 2 سیاه، 3 چنگ، 4 دولاچنگ
+  void note(double x, double y, int kind) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(-.3);
+    c.drawOval(Rect.fromCenter(center: Offset.zero, width: 46, height: 32), kind < 2 ? stroke(7) : fill);
+    c.restore();
+    if (kind == 0) return;
+    line(x + 21, y - 6, x + 21, y - 110, 4);
+    for (var f = 0; f < kind - 2; f++) {
+      final top = y - 110 + f * 26;
+      c.drawPath(
+          Path()
+            ..moveTo(x + 21, top)
+            ..quadraticBezierTo(x + 58, top + 25, x + 45, top + 62),
+          stroke(6));
+    }
+  }
+
+  void rest(double x, double y, int kind) {
+    if (kind < 2) {
+      line(x - 45, y, x + 45, y, 3);
+      c.drawRect(Rect.fromLTWH(x - 25, kind == 0 ? y : y - 20, 50, 20), fill);
+    } else if (kind == 2) {
+      c.drawPath(
+          Path()
+            ..moveTo(x - 10, y - 55)
+            ..lineTo(x + 14, y - 22)
+            ..lineTo(x - 8, y + 4)
+            ..lineTo(x + 16, y + 34)
+            ..quadraticBezierTo(x - 24, y + 22, x + 2, y + 56),
+          stroke(8));
+    } else {
+      line(x + 20, y - 35, x - 8, y + 50, 5);
+      for (var f = 0; f < kind - 2; f++) {
+        final dy = y - 30 + f * 30, dx = x + 18 - f * 10;
+        c.drawCircle(Offset(dx - 34, dy), 9, fill);
+        c.drawPath(
+            Path()
+              ..moveTo(dx - 34, dy + 6)
+              ..quadraticBezierTo(dx - 16, dy + 16, dx, dy - 5),
+            stroke(5));
+      }
+    }
+  }
+
+  void staff(double bottom) {
+    for (var i = 0; i < 5; i++) {
+      line(30, bottom - i * 40, 1050, bottom - i * 40, 2, Colors.white54);
+    }
+  }
+}
+
+const _names = ['گرد', 'سفید', 'سیاه', 'چنگ', 'دولاچنگ'];
+const _beats = ['۴ ضرب', '۲ ضرب', '۱ ضرب', '½ ضرب', '¼ ضرب'];
+
+void _scale(_Pen p) {
+  p.staff(260);
+  // کلید سل: حلقه دور خط دوم (سل)
+  p.c.drawPath(
+      Path()
+        ..moveTo(92, 224)
+        ..cubicTo(72, 205, 96, 188, 110, 206)
+        ..cubicTo(132, 252, 52, 266, 50, 218)
+        ..cubicTo(48, 180, 118, 150, 108, 95)
+        ..cubicTo(100, 55, 72, 90, 82, 135)
+        ..lineTo(106, 285)
+        ..cubicTo(112, 322, 64, 322, 72, 295),
+      p.stroke(6, _gold));
+  const names = ['دو', 'ر', 'می', 'فا', 'سل', 'لا', 'سی', 'دو'];
+  for (var i = 0; i < 8; i++) {
+    final x = 200.0 + i * 115, y = 300.0 - i * 20;
+    if (i == 0) p.line(x - 35, y, x + 35, y, 3); // خط کمکی
+    p.note(x, y, 0);
+    p.text(names[i], x, 350);
+  }
+}
+
+void _accidentals(_Pen p) {
+  const names = ['دیز', 'بمل', 'کرن', 'سری'];
+  const info = ['نیم‌پرده بالا', 'نیم‌پرده پایین', 'ربع‌پرده پایین', 'ربع‌پرده بالا'];
+  for (var i = 0; i < 4; i++) {
+    final x = 945.0 - i * 270;
+    if (i == 0) {
+      p.line(x - 14, 45, x - 14, 165, 5);
+      p.line(x + 14, 35, x + 14, 155, 5);
+      p.line(x - 32, 90, x + 32, 70, 11);
+      p.line(x - 32, 135, x + 32, 115, 11);
+    } else if (i == 1) {
+      p.line(x - 14, 35, x - 14, 160, 5);
+      p.c.drawPath(Path()..moveTo(x - 14, 110)..cubicTo(x + 35, 75, x + 45, 120, x - 14, 160), p.stroke(8));
+    } else if (i == 2) {
+      p.line(x - 14, 35, x - 14, 165, 5);
+      p.c.drawPath(Path()..moveTo(x - 14, 90)..lineTo(x + 30, 112)..lineTo(x - 14, 155), p.stroke(8));
+    } else {
+      p.line(x, 40, x, 165, 5);
+      p.c.drawPath(Path()..moveTo(x - 28, 65)..lineTo(x + 30, 90)..lineTo(x - 28, 105), p.stroke(7));
+      p.c.drawPath(Path()..moveTo(x - 28, 105)..lineTo(x + 30, 125)..lineTo(x - 28, 145), p.stroke(7));
+    }
+    p.text(names[i], x, 210);
+    p.text(info[i], x, 260, Colors.white, 28);
+  }
+}
+
+void _values(_Pen p) {
+  for (var k = 0; k < 5; k++) {
+    final x = 970.0 - k * 215;
+    p.note(x - 10, 170, k);
+    p.text(_names[k], x, 240);
+    p.text(_beats[k], x, 295, Colors.white);
+  }
+}
+
+void _restValues(_Pen p) {
+  for (var k = 0; k < 5; k++) {
+    final x = 970.0 - k * 215;
+    p.rest(x, 115, k);
+    p.text('سکوت ${_names[k]}', x, 230);
+    p.text(_beats[k], x, 290, Colors.white);
+  }
+}
+
+void _halves(_Pen p) {
+  for (var k = 0; k < 5; k++) {
+    final y = 20.0 + k * 82, n = 1 << k;
+    for (var i = 0; i < n; i++) {
+      final r = Rect.fromLTWH(20 + i * 880 / n + 3, y, 880 / n - 6, 70);
+      p.c.drawRRect(RRect.fromRectAndRadius(r, const Radius.circular(8)),
+          Paint()..color = Color.lerp(const Color(0xFF8A6A20), const Color(0xFF2E6E8E), k / 4)!);
+      p.text(const ['۴', '۲', '۱', '½', '¼'][k], r.center.dx, r.center.dy, Colors.white, 30);
+    }
+    p.text(_names[k], 990, y + 35, _gold, 30);
+  }
+}
+
+void _dotTie(_Pen p) {
+  p.note(700, 160, 2);
+  p.c.drawCircle(const Offset(745, 160), 8, p.fill);
+  p.text('سیاه نقطه‌دار', 720, 215);
+  p.text('۱ + ½ = ۱٫۵ ضرب', 720, 265, Colors.white);
+  p.note(200, 160, 2);
+  p.note(350, 160, 3);
+  p.c.drawPath(Path()..moveTo(205, 185)..quadraticBezierTo(275, 230, 345, 185), p.stroke(6, _gold));
+  p.text('خط پیوند', 280, 235);
+  p.text('۱ + ½ = ۱٫۵ ضرب', 280, 275, Colors.white);
+}
+
+void _beams(_Pen p) {
+  void pair(double x, int bars) {
+    for (final dx in const [0.0, 110.0]) {
+      p.note(x + dx, 170, 2);
+    }
+    for (var b = 0; b < bars; b++) {
+      p.line(x + 21, 60 + b * 24, x + 131, 60 + b * 24, 12);
+    }
+  }
+
+  p.note(930, 170, 3);
+  p.note(820, 170, 3);
+  p.text('دو چنگ جدا', 890, 235);
+  pair(500, 1);
+  p.text('چنگ با یک بند', 570, 235);
+  pair(150, 2);
+  p.text('دولاچنگ با دو بند', 220, 235);
+}
+
+void _restPlace(_Pen p) {
+  p.staff(220);
+  // خط چهارم = 100 ، خط سوم = 140
+  p.c.drawRect(const Rect.fromLTWH(720, 100, 80, 20), p.fill);
+  p.c.drawRect(const Rect.fromLTWH(280, 120, 80, 20), p.fill);
+  p.text('گرد: آویزان از خط چهارم', 760, 262, _gold, 30);
+  p.text('سفید: نشسته روی خط سوم', 320, 262, _gold, 30);
 }
