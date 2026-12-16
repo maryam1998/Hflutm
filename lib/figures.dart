@@ -9,6 +9,10 @@ const _compound = 'میزان مرکب: ۶/۸، ۱۲/۸ و ۵/۸';
 const _rhythm = 'ریتم حرفه‌ای: سه‌گانه، سنکوپ و پیش‌ضرب';
 
 List<Widget> lessonFigures(String lesson, int point) => [
+      if (lesson == 'نشستن و قرارگیری بدن' && point == 1) const _Figure(_Music(_posture, 440), 'نشستن درست (از پهلو)', height: 440),
+      if (lesson == 'گرفتن مضراب' && point == 0) const _Figure(_Music(_grip, 360), 'طرح ساده از گرفتن مضراب', height: 360),
+      if (lesson == 'حرکت صحیح مچ و دست' && point == 1) const _Figure(_Music(_wrist, 360), 'حرکت از مچ، ساعد ثابت', height: 360),
+      if (lesson == 'ضربه‌های راست و چپ' && point == 1) const _Figure(_Music(_hands, 320), 'یکی‌درمیان', height: 320),
       if (lesson == _notes && point == 1) const _Figure(_Music(_scale, 380), 'نت‌ها روی حامل (از چپ به راست بخوان)', height: 380),
       if (lesson == _notes && point == 3) const _Figure(_Music(_accidentals, 300), 'علامت‌های تغییردهنده', height: 300),
       if (lesson == _lengths && point == 1) const _Figure(_Music(_values, 340), 'شکل هر نت و تعداد ضرب', height: 340),
@@ -478,4 +482,72 @@ void _syllables(_Pen p) {
   p.text('تی‌تی', 550, 240);
   p.rest(190, 120, 2);
   p.text('ساکت', 190, 240);
+}
+
+void _posture(_Pen p) {
+  // صندلی
+  p.line(720, 290, 840, 290, 10, Colors.brown);
+  p.line(840, 160, 840, 410, 10, Colors.brown);
+  p.line(730, 290, 730, 410, 10, Colors.brown);
+  p.line(60, 410, 1020, 410, 3, Colors.white54); // زمین
+  // بدن
+  p.c.drawCircle(const Offset(785, 80), 36, p.fill);
+  p.line(790, 125, 790, 280, 16); // پشت صاف
+  p.line(790, 280, 640, 285, 16); // ران
+  p.line(640, 285, 640, 402, 16); // ساق
+  p.line(640, 405, 595, 405, 14); // کف پا
+  p.line(785, 145, 730, 232, 13); // بازو
+  p.line(730, 232, 560, 232, 13); // ساعد
+  p.line(560, 232, 490, 242, 4, _gold); // مضراب
+  // سنتور روی پایه
+  p.line(360, 265, 560, 265, 18, const Color(0xFF8A5A32));
+  p.line(390, 275, 530, 410, 7, Colors.brown);
+  p.line(530, 275, 390, 410, 7, Colors.brown);
+  p.text('پشت صاف', 950, 150);
+  p.text('آرنج آزاد، کمی جلوتر', 900, 225, _gold, 28);
+  p.text('ساعد افقی', 620, 180);
+  p.text('کف پا روی زمین', 300, 395);
+}
+
+void _grip(_Pen p) {
+  const skin = Color(0xFFE0AC7E);
+  // انگشت اشاره و میانه زیر مضراب، شست از بالا
+  p.line(900, 215, 700, 215, 46, skin);
+  p.line(900, 275, 710, 265, 46, skin);
+  p.line(910, 110, 735, 150, 52, skin);
+  p.c.drawCircle(const Offset(720, 190), 34, p.stroke(10, _gold)); // حلقهٔ مضراب
+  p.line(686, 190, 170, 190, 9, _gold);
+  p.line(170, 190, 125, 160, 16, _gold);
+  p.text('شست از بالا', 830, 55, Colors.white);
+  p.text('اشاره و میانه', 800, 335, Colors.white);
+  p.text('سر مضراب', 160, 110);
+  p.text('سبک بگیر، نه سفت', 370, 270);
+}
+
+void _wrist(_Pen p) {
+  const skin = Color(0xFFE0AC7E);
+  p.line(880, 230, 620, 230, 50, skin); // ساعد
+  for (final (end, a) in const [(Offset(480, 130), 80), (Offset(470, 230), 255)]) {
+    p.line(620, 230, end.dx, end.dy, 38, skin.withAlpha(a));
+    final d = end - const Offset(620, 230);
+    p.line(end.dx, end.dy, end.dx + d.dx * 1.6, end.dy + d.dy * 1.6, 6, _gold.withAlpha(a));
+  }
+  p.c.drawCircle(const Offset(620, 230), 14, Paint()..color = Colors.redAccent);
+  p.line(130, 275, 330, 275, 5); // سیم
+  p.c.drawArc(Rect.fromCircle(center: const Offset(620, 230), radius: 330), 3.2, .38, false, p.stroke(6, Colors.lightGreen));
+  p.text('مچ: محور حرکت', 640, 305, Colors.redAccent);
+  p.text('ساعد آرام', 850, 160, Colors.white);
+  p.text('بالا', 340, 60);
+  p.text('برگشت از روی سیم', 230, 320, Colors.white);
+}
+
+void _hands(_Pen p) {
+  for (var i = 0; i < 8; i++) {
+    final x = 945.0 - i * 115, right = i.isEven;
+    final color = right ? _gold : const Color(0xFF4FC3F7);
+    p.c.drawCircle(Offset(x, right ? 90 : 190), 38, Paint()..color = color);
+    p.text(right ? 'ر' : 'چ', x, right ? 90 : 190, Colors.black, 36);
+    p.text('سل', x, 250, Colors.white, 30);
+  }
+  p.text('ر = دست راست ، چ = دست چپ (از راست به چپ بخوان)', 540, 295);
 }
