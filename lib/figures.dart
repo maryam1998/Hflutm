@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 const _notes = 'نت‌خوانی: نام نت‌ها و علامت‌ها';
 const _lengths = 'کشش نت‌ها (گرد، سفید، سیاه، چنگ…)';
 const _rests = 'سکوت‌ها (نزن، ولی بشمار)';
+const _meter = 'میزان و ضرب (۲/۴، ۳/۴، ۴/۴)';
+const _compound = 'میزان مرکب: ۶/۸، ۱۲/۸ و ۵/۸';
+const _rhythm = 'ریتم حرفه‌ای: سه‌گانه، سنکوپ و پیش‌ضرب';
 
 List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == _notes && point == 1) const _Figure(_Music(_scale, 380), 'نت‌ها روی حامل (از چپ به راست بخوان)', height: 380),
@@ -14,6 +17,16 @@ List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == _lengths && point == 6) const _Figure(_Music(_beams, 300), 'پرچم و بند', height: 300),
       if (lesson == _rests && point == 0) const _Figure(_Music(_restValues, 340), 'شکل هر سکوت و تعداد ضرب', height: 340),
       if (lesson == _rests && point == 1) const _Figure(_Music(_restPlace, 300), 'جای سکوت گرد و سفید', height: 300),
+      if (lesson == _meter && point == 0) const _Figure(_Music(_bars, 320), 'خط میزان', height: 320),
+      if (lesson == _meter && point == 1) const _Figure(_Music(_signature, 300), 'معنی کسر میزان', height: 300),
+      if (lesson == _meter && point == 3) const _Figure(_Music(_strength, 320), 'قدرت ضرب‌ها در ۴/۴', height: 320),
+      if (lesson == _compound && point == 1) const _Figure(_Music(_sixEight, 300), '۶/۸: دو گروه سه‌تایی', height: 300),
+      if (lesson == _compound && point == 3) const _Figure(_Music(_compare, 440), 'تفاوت ۳/۴ و ۶/۸', height: 440),
+      if (lesson == _compound && point == 5) const _Figure(_Music(_fiveEight, 300), '۵/۸ به شکل ۲+۳', height: 300),
+      if (lesson == _rhythm && point == 0) const _Figure(_Music(_triplet, 300), 'سه‌گانه', height: 300),
+      if (lesson == _rhythm && point == 1) const _Figure(_Music(_syncope, 320), 'سنکوپ', height: 320),
+      if (lesson == _rhythm && point == 2) const _Figure(_Music(_pickup, 300), 'پیش‌ضرب', height: 300),
+      if (lesson == _rhythm && point == 3) const _Figure(_Music(_syllables, 300), 'ریتم‌خوانی', height: 300),
       if (lesson == 'آشنایی با سنتور و اجزای آن' && point == 1) const _Figure(_Santur(false), 'اجزای سنتور'),
       if (lesson == 'آشنایی با سنتور و اجزای آن' && point == 2) const _Figure(_Santur(true), 'سه ناحیهٔ صدا و جای ضربه'),
     ];
@@ -343,4 +356,126 @@ void _restPlace(_Pen p) {
   p.c.drawRect(const Rect.fromLTWH(280, 120, 80, 20), p.fill);
   p.text('گرد: آویزان از خط چهارم', 760, 262, _gold, 30);
   p.text('سفید: نشسته روی خط سوم', 320, 262, _gold, 30);
+}
+
+/// چند چنگ (یا سیاه، اگر bars صفر باشد) با بند مشترک
+void _group(_Pen p, double x, int count, double gap, [int bars = 1, double y = 170]) {
+  for (var i = 0; i < count; i++) {
+    p.note(x + i * gap, y, 2);
+  }
+  if (bars > 0) p.line(x + 21, y - 110, x + (count - 1) * gap + 21, y - 110, 12);
+}
+
+void _barLine(_Pen p, double x) => p.line(x, 60, x, 220, 4);
+
+void _bars(_Pen p) {
+  p.staff(220);
+  for (var m = 0; m < 2; m++) {
+    for (var i = 0; i < 4; i++) {
+      final x = 90.0 + m * 500 + i * 115;
+      p.note(x, 180, 2);
+      p.text(const ['۱', '۲', '۳', '۴'][i], x, 250);
+    }
+    p.text(m == 0 ? 'میزان اول' : 'میزان دوم', 260.0 + m * 500, 295, Colors.white);
+  }
+  _barLine(p, 520);
+  _barLine(p, 1040);
+}
+
+void _signature(_Pen p) {
+  p.text('۴', 540, 80, Colors.white, 100);
+  p.line(490, 150, 590, 150, 6);
+  p.text('۴', 540, 225, Colors.white, 100);
+  p.line(610, 80, 690, 80, 3, _gold);
+  p.text('چند ضرب در هر میزان', 870, 80);
+  p.line(610, 225, 690, 225, 3, _gold);
+  p.text('کدام نت یک ضرب است', 870, 225);
+  p.text('۴ = سیاه', 250, 190, Colors.white);
+  p.text('۸ = چنگ', 250, 235, Colors.white);
+  p.text('۲ = سفید', 250, 280, Colors.white);
+}
+
+void _strength(_Pen p) {
+  const power = [180.0, 70.0, 125.0, 70.0];
+  const names = ['۱ قوی', '۲ ضعیف', '۳ نیمه‌قوی', '۴ ضعیف'];
+  for (var i = 0; i < 4; i++) {
+    final x = 150.0 + i * 260;
+    p.c.drawRect(Rect.fromLTWH(x - 60, 230 - power[i], 120, power[i]), Paint()..color = _gold);
+    p.text(names[i], x, 275, Colors.white);
+  }
+}
+
+void _sixEight(_Pen p) {
+  for (var g = 0; g < 2; g++) {
+    final x = 150.0 + g * 480;
+    _group(p, x, 3, 120);
+    for (var i = 0; i < 3; i++) {
+      p.text(const ['۱', '۲', '۳', '۴', '۵', '۶'][g * 3 + i], x + i * 120, 220, i == 0 ? _gold : Colors.white, i == 0 ? 46 : 32);
+    }
+    p.text('یک ضرب بزرگ', x + 120, 270);
+  }
+}
+
+void _compare(_Pen p) {
+  for (var g = 0; g < 3; g++) {
+    _group(p, 100.0 + g * 260, 2, 100);
+  }
+  p.text('۳/۴', 960, 100, _gold, 48);
+  p.text('۲ + ۲ + ۲', 450, 215, Colors.white);
+  for (var g = 0; g < 2; g++) {
+    _group(p, 100.0 + g * 390, 3, 100, 1, 380);
+  }
+  p.text('۶/۸', 960, 310, _gold, 48);
+  p.text('۳ + ۳', 450, 420, Colors.white);
+}
+
+void _fiveEight(_Pen p) {
+  _group(p, 150, 2, 120);
+  _group(p, 540, 3, 120);
+  p.text('۱ - ۲', 210, 230);
+  p.text('۱ - ۲ - ۳', 660, 230);
+  p.text('۵ چنگ = ۲ + ۳', 450, 275, Colors.white);
+}
+
+void _triplet(_Pen p) {
+  _group(p, 150, 2, 160);
+  p.text('دو چنگ = یک ضرب', 230, 235, Colors.white);
+  _group(p, 650, 3, 120);
+  p.text('۳', 790, 30, _gold, 40);
+  p.text('سه‌گانه = همان یک ضرب', 790, 235);
+}
+
+void _syncope(_Pen p) {
+  p.note(180, 160, 3);
+  p.note(400, 160, 2);
+  p.note(620, 160, 3);
+  _barLine(p, 760);
+  p.text('>', 400, 25, _gold, 48);
+  p.text('۱', 180, 220, Colors.white);
+  p.text('و', 290, 220, Colors.white);
+  p.text('۲', 510, 220, Colors.white);
+  p.text('و', 620, 220, Colors.white);
+  p.text('نت بلند از «و» شروع می‌شود و از ضرب ۲ رد می‌شود', 540, 280);
+}
+
+void _pickup(_Pen p) {
+  p.note(130, 170, 2);
+  _barLine(p, 240);
+  for (var i = 0; i < 3; i++) {
+    p.note(350.0 + i * 130, 170, 2);
+  }
+  _barLine(p, 720);
+  p.note(850, 170, 1);
+  p.text('پیش‌ضرب ۱', 130, 250);
+  p.text('میزان کامل ۳', 480, 250, Colors.white);
+  p.text('آخر: ۲', 870, 250);
+}
+
+void _syllables(_Pen p) {
+  p.note(870, 170, 2);
+  p.text('تا', 870, 240);
+  _group(p, 480, 2, 130);
+  p.text('تی‌تی', 550, 240);
+  p.rest(190, 120, 2);
+  p.text('ساکت', 190, 240);
 }
