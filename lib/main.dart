@@ -1,3 +1,4 @@
+import 'dart:convert' show utf8;
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:io';
@@ -8,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_soloud/flutter_soloud.dart';
+import 'package:printing/printing.dart' show Printing;
 import 'transcribe.dart';
 import 'lesson.dart';
 import 'playalong.dart';
@@ -194,6 +196,9 @@ class _HomeState extends State<Home> {
   String kook = 'ماهور دو', info = 'روی سیم‌ها بزن';
   bool editing = false;
   double bpm = 80;
+  String meter = '6/8'; // وزن آهنگ برای «آهنگ به نت»
+  int arp = 1; // همراهی: ۰ ندارد، ۱ آرپژ بالا، ۲ آرپژ شکسته
+  String? lastXml;
   Str? active;
   int run = 0;
 
@@ -283,7 +288,8 @@ class _HomeState extends State<Home> {
       final samples = (await raw.readAsBytes()).buffer.asFloat32List();
       await raw.delete();
       final off = [for (var n = 0; n < 7; n++) kooks[kook]![n] ?? 0.0];
-      final notes = await compute(transcribe, (samples, off));
+      final (notes, xml) = await compute(transcribeAll, (samples, off, meter, arp));
+      lastXml = xml.isEmpty ? null : xml;
       if (!mounted) return;
       setState(() {
         info = notes.isEmpty ? 'نتی تشخیص داده نشد' : 'نت آماده است';
@@ -296,6 +302,15 @@ class _HomeState extends State<Home> {
     } catch (e) {
       if (mounted) setState(() => info = 'خطا در خواندن فایل: $e');
     }
+  }
+
+  Future<void> shareXml() async {
+    final xml = lastXml;
+    if (xml == null) {
+      setState(() => info = 'اول «آهنگ به نت» را اجرا کن');
+      return;
+    }
+    await Printing.sharePdf(bytes: Uint8List.fromList(utf8.encode(xml)), filename: 'santur.musicxml');
   }
 
   Future<void> fromSheet() async {
@@ -356,7 +371,22 @@ class _HomeState extends State<Home> {
               ),
               FilterChip(label: const Text('تنظیم کوک'), selected: editing, onSelected: (v) => setState(() => editing = v)),
               TextButton(onPressed: editNotes, child: const Text('نت‌ها')),
+              DropdownButton<String>(
+                value: meter,
+                items: [for (final m in const ['6/8', '4/4', '3/4', '2/4']) DropdownMenuItem(value: m, child: Text('وزن $m'))],
+                onChanged: (v) => setState(() => meter = v!),
+              ),
+              DropdownButton<int>(
+                value: arp,
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('آرپژ بالا')),
+                  DropdownMenuItem(value: 2, child: Text('آرپژ شکسته')),
+                  DropdownMenuItem(value: 0, child: Text('بدون همراهی')),
+                ],
+                onChanged: (v) => setState(() => arp = v!),
+              ),
               TextButton(onPressed: fromAudio, child: const Text('آهنگ به نت')),
+              TextButton(onPressed: shareXml, child: const Text('خروجی MusicXML')),
               TextButton(onPressed: fromSheet, child: const Text('نت به آهنگ')),
               TextButton(
                 onPressed: () => Navigator.push(
