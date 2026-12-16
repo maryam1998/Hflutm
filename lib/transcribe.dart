@@ -237,7 +237,7 @@ double _tPitch(int t) => (t * _hp + _np / 2) / sampleRate;
 
 /// ویتربی روی نامزدهای زیر و بم؛ NaN یعنی بی‌صدا. (مسیر، مقیاس)
 (Float64List, double) _viterbi(Float32List s, int nf, double lo, double hi, double bonus) {
-  final i0 = ((lo - 40) / .25).ceil(), i1 = ((hi - 40) / .25).floor();
+  final i0 = max(0, ((lo - 40) / .25).ceil()), i1 = min(_nc - 1, ((hi - 40) / .25).floor());
   final fm = List<double>.generate(nf, (t) {
     var m = 0.0;
     for (var i = i0; i <= i1; i++) {
