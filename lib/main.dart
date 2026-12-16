@@ -44,6 +44,9 @@ const kooks = <String, Map<int, double>>{
 
 String fa(int n) => '۰۱۲۳۴۵۶۷۸۹'[n];
 
+/// سیمی که همین الان در «نت به آهنگ» نواخته می‌شود (برای نمایش روی سنتور)
+final santurLive = ValueNotifier<Str?>(null);
+
 class Str {
   Str(this.r, this.i);
   final int r, i; // r: 0 yellow, 1 white, 2 behind bridge
@@ -324,9 +327,20 @@ class _HomeState extends State<Home> {
                 child: SheetPlayerPage(
                     bpm: bpm,
                     label: (r, n) => strings.firstWhere((s) => s.r == r && s.n == n).label,
-                    onPluck: (r, n) => pluck(strings.firstWhere((s) => s.r == r && s.n == n)),
-                    onStrike: (r, n, v, hard) => pluck(strings.firstWhere((s) => s.r == r && s.n == n), v, hard),
+                    onPluck: (r, n) {
+                      final s = strings.firstWhere((s) => s.r == r && s.n == n);
+                      santurLive.value = s;
+                      if (mounted) show(s);
+                      pluck(s);
+                    },
+                    onStrike: (r, n, v, hard) {
+                      final s = strings.firstWhere((s) => s.r == r && s.n == n);
+                      santurLive.value = s;
+                      if (mounted) show(s);
+                      pluck(s, v, hard);
+                    },
                     onDamp: (r, n) => damp(strings.firstWhere((s) => s.r == r && s.n == n))))));
+    santurLive.value = null;
     if (notes == null || !mounted) return;
     setState(() {
       text.text = notes;

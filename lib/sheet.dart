@@ -12,6 +12,7 @@ import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'engrave.dart';
+import 'main.dart' show SanturPainter, santurLive;
 import 'santur_play.dart';
 
 // «نت به آهنگ»: خواندن نت چاپی (کلید سل) از عکس یا PDF و نواختن آن
@@ -575,6 +576,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   bool busy = false;
   bool showNames = true;
   bool santur = true; // اجرای حرفه‌ای سنتور با همهٔ تکنیک‌ها
+  bool showSantur = true; // نمایش سنتور واقعی هنگام پخش
   final view = TransformationController();
   final content = GlobalKey();
   final scoreBox = GlobalKey();
@@ -1345,6 +1347,9 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                 Text('تمپو ${bpm.round()}'),
                 SizedBox(width: 130, child: Slider(value: bpm, min: 40, max: 160, onChanged: (v) => setState(() => bpm = v))),
                 TextButton(
+                    onPressed: () => setState(() => showSantur = !showSantur),
+                    child: Text(showSantur ? 'پنهان‌کردن سنتور' : 'نمایش سنتور')),
+                TextButton(
                     onPressed: () => setState(() => showNames = !showNames),
                     child: Text(showNames ? 'پنهان‌کردن نام نت‌ها' : 'نمایش نام نت‌ها')),
                 TextButton(
@@ -1392,6 +1397,28 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               ]),
             if (current != null) techniqueBar(current!),
             if (busy) const LinearProgressIndicator(),
+            if (showSantur)
+              // سنتور واقعی صفحهٔ اصلی؛ سیمی که نواخته می‌شود همان‌جا روشن می‌شود
+              SizedBox(
+                height: 120,
+                child: FittedBox(
+                  fit: BoxFit.contain,
+                  child: SizedBox(
+                    width: 980,
+                    height: 355,
+                    child: Stack(children: [
+                      Positioned(
+                        left: -50,
+                        top: -20,
+                        child: ValueListenableBuilder(
+                          valueListenable: santurLive,
+                          builder: (_, s, __) => CustomPaint(size: const Size(1080, 399), painter: SanturPainter(s)),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
             Expanded(
               // two fingers: zoom, one finger: move
               child: LayoutBuilder(builder: (context, box) {
