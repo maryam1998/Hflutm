@@ -360,10 +360,104 @@ SheetPageData readSheet((Uint8List, int, int) args) {
         ..up = up
         ..bar = barBase + barX.where((v) => v < b.cx).length);
     }
+    _readMarks(img, w, rh, s, top, left + s * 3.5, notes.where((n) => n.staff == si).toList());
     final here = notes.where((n) => n.staff == si);
     if (here.isNotEmpty) barBase = here.map((n) => n.bar).reduce(max) + 1;
   }
   return SheetPageData(rgba, w, h, notes);
+}
+
+/// علامت‌های تکنیک از روی تصویر (خطوط حامل از img پاک شده‌اند):
+/// V = دست چپ، Λ = دست راست، نقطهٔ بالا/پایین = کوتاه، > = تأکید، کمان نقطه‌دار = مکث،
+/// سر نت کوچک دسته‌دار = زینتی.
+void _readMarks(Uint8List img, int w, int rh, double s, int top, double skip, List<SheetNote> notes) {
+  if (notes.isEmpty) return;
+  bool black(int x, int y) => x >= 0 && x < w && y >= 0 && y < rh && img[y * w + x] == 1;
+  // آیا در این بخش نسبی از کادر علامت، رنگ سیاه هست؟
+  bool ink(_Blob b, double a, double c, double d, double e) {
+    for (var y = b.y0 + (b.h * d).floor(); y < b.y0 + (b.h * e).ceil(); y++) {
+      for (var x = b.x0 + (b.w * a).floor(); x < b.x0 + (b.w * c).ceil(); x++) {
+        if (black(x, y)) return true;
+      }
+    }
+    return false;
+  }
+
+  Iterable<SheetNote> under(_Blob b, double dx) => notes.where((n) => (n.x - b.cx).abs() < dx);
+  final blobs = _blobs(img, w, rh);
+  final dots = blobs.where((b) => b.w >= s * .2 && b.w <= s * .6 && b.h >= s * .2 && b.h <= s * .6 && b.area > b.w * b.h * .6).toList();
+
+  final arcs = <_Blob>[];
+  for (final b in blobs) {
+    if (b.cx < skip || b.area > b.w * b.h * .6) continue;
+    final wedge = b.w >= s * .6 && b.w <= s * 1.8 && b.h >= s * .7 && b.h <= s * 2;
+    // V: بالا دو طرف، پایین فقط وسط
+    if (wedge && ink(b, 0, .3, 0, .2) && ink(b, .7, 1, 0, .2) && !ink(b, .42, .58, 0, .25) && ink(b, .3, .7, .8, 1) && !ink(b, 0, .15, .8, 1) && !ink(b, .85, 1, .8, 1)) {
+      for (final n in under(b, s * 1.2)) {
+        if (b.cy + top < n.y - s) n.hand = 1;
+      }
+    } else if (wedge && ink(b, 0, .3, .8, 1) && ink(b, .7, 1, .8, 1) && !ink(b, .42, .58, .75, 1) && ink(b, .3, .7, 0, .2) && !ink(b, 0, .15, 0, .2) && !ink(b, .85, 1, 0, .2)) {
+      for (final n in under(b, s * 1.2)) {
+        if (b.cy + top < n.y - s) n.hand = 0;
+      }
+    } else if (b.w >= s * .9 && b.w <= s * 2.2 && b.h >= s * .5 && b.h <= s * 1.3 &&
+        // >: چپ بالا و پایین، راست فقط وسط
+        ink(b, 0, .2, 0, .25) && ink(b, 0, .2, .75, 1) && !ink(b, 0, .12, .42, .58) && ink(b, .85, 1, .3, .7) && !ink(b, .85, 1, 0, .2) && !ink(b, .85, 1, .8, 1)) {
+      for (final n in under(b, s * 1.2)) {
+        n.accent = true;
+      }
+    } else if (b.w >= s * 1.3 && b.w <= s * 3.2 && b.h >= s * .5 && b.h <= s * 1.5 && ink(b, .4, .6, 0, .3) && !ink(b, .4, .6, .6, 1) && ink(b, 0, .12, .6, 1) && ink(b, .88, 1, .6, 1)) {
+      arcs.add(b);
+    }
+  }
+
+  for (final d in dots) {
+    // کمان + نقطهٔ زیرش = فرمات
+    if (arcs.any((a) => (a.cx - d.cx).abs() < s * .5 && d.cy > a.y0 + a.h * .4 && d.cy < a.y1 + s * .5)) {
+      for (final n in under(d, s * 1.2)) {
+        n.fermata = true;
+      }
+      continue;
+    }
+    for (final n in under(d, s * .55)) {
+      final gap = (d.cy + top - n.y).abs();
+      if (gap > s * .8 && gap < s * 2.2) n.staccato = true;
+    }
+  }
+
+  // نت‌های زینتی: سر توپرِ کوچک
+  final k = max(2, (s * .42).round());
+  final core = Uint8List(w * rh);
+  for (var y = 0; y + k <= rh; y++) {
+    for (var x = 0; x + k <= w; x++) {
+      var sum = 0;
+      for (var j = 0; j < k * k; j++) {
+        sum += img[(y + j ~/ k) * w + x + j % k];
+      }
+      if (sum >= k * k * .95) core[(y + k ~/ 2) * w + x + k ~/ 2] = 1;
+    }
+  }
+  final used = <_Blob>[];
+  for (final c in _blobs(core, w, rh)) {
+    if (c.cx < skip || c.w > s * .6 || c.h > s * .45 || c.area < 3) continue;
+    final y = c.cy + top;
+    final after = notes.where((n) => n.x - c.cx > s * .9 && n.x - c.cx < s * 4.5 && (n.y - y).abs() < s * 4);
+    if (after.isEmpty || notes.any((n) => (n.x - c.cx).abs() < s * .9)) continue;
+    // باید دستهٔ کوتاه داشته باشد
+    var stem = 0;
+    for (var x = (c.cx - s * .6).round(); x <= (c.cx + s * .6).round(); x++) {
+      var run = 0;
+      for (var yy = (c.cy - s * 3).round(); yy <= (c.cy + s * 3).round(); yy++) {
+        run = black(x, yy) ? run + 1 : 0;
+        stem = max(stem, run);
+      }
+    }
+    if (stem < s * 1.3 || stem > s * 3.2 || used.any((u) => (u.cx - c.cx).abs() < s * .6)) continue;
+    used.add(c);
+    final main = after.reduce((a, b) => a.x < b.x ? a : b);
+    final d = main.d + ((main.y - y) / (s / 2)).round();
+    main.graces.add(SheetNote(c.cx, y, s, main.staff, d, .25)..grace = true);
+  }
 }
 
 Future<(Uint8List, int, int)> _decode(Uint8List bytes) async {
