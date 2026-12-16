@@ -372,6 +372,104 @@ SheetPageData readSheet((Uint8List, int, int) args) {
         ..up = up
         ..bar = barBase + barX.where((v) => v < b.cx).length);
     }
+    // علامت‌های روی نت: V = دست چپ، > = تأکید، tr = تریل، نت زینتیِ خط‌دار = نت زینتی
+    final onStaff = notes.where((n) => n.staff == si).toList();
+    if (onStaff.isNotEmpty) {
+      int colRuns(_Blob b, int x) {
+        var r = 0, prev = false;
+        for (var y = b.y0; y <= b.y1; y++) {
+          final on = img[y * w + x] == 1;
+          if (on && !prev) r++;
+          prev = on;
+        }
+        return r;
+      }
+
+      int rowRuns(_Blob b, int y) {
+        var r = 0, prev = false;
+        for (var x = b.x0; x <= b.x1; x++) {
+          final on = img[y * w + x] == 1;
+          if (on && !prev) r++;
+          prev = on;
+        }
+        return r;
+      }
+
+      // نزدیک‌ترین نت از نظر افقی؛ علامت باید بالا یا پایین نت باشد، نه روی آن
+      SheetNote? nearest(double cx, double cy, double dxMax, double dyMax) {
+        SheetNote? best;
+        var bd = 1e9;
+        for (final n in onStaff) {
+          final dx = (n.x - cx).abs(), dy = (n.y - cy).abs();
+          if (dx <= dxMax && dy >= s * .8 && dy <= dyMax && dx < bd) {
+            bd = dx;
+            best = n;
+          }
+        }
+        return best;
+      }
+
+      // نقطهٔ بالای سرِ نتِ زینتی: جایی که یک جعبهٔ هم‌اندازهٔ سر نت تقریباً همه سیاه است
+      double headY(_Blob b) {
+        final hw = max(3, (s * .45).round()), hh = max(3, (s * .38).round());
+        var best = 0.0, by = -1.0;
+        for (var y = b.y0; y + hh - 1 <= b.y1; y++) {
+          for (var x = b.x0; x + hw - 1 <= b.x1; x++) {
+            var sum = 0;
+            for (var yy = y; yy < y + hh; yy++) {
+              for (var xx = x; xx < x + hw; xx++) {
+                sum += img[yy * w + xx];
+              }
+            }
+            final f = sum / (hw * hh);
+            if (f > best + 1e-9) {
+              best = f;
+              by = y + (hh - 1) / 2;
+            }
+          }
+        }
+        return best >= .85 ? by : -1;
+      }
+
+      for (final b in comps) {
+        if (b.border || b.cx < skip) continue;
+        final mw = b.w / s, mh = b.h / s, fillr = b.area / (b.w * b.h);
+        final cyp = b.cy + top, rel = (cyp - st[0].$1) / s;
+        if (rel < -4.9 || rel > 5.6) continue;
+        final rl = max(colRuns(b, b.x0), colRuns(b, min(b.x0 + 1, b.x1)));
+        final rt = max(rowRuns(b, b.y0), rowRuns(b, min(b.y0 + 1, b.y1)));
+        if (fillr < .62 && mw >= .8 && mw <= 2.0 && mh >= .45 && mh <= 1.15 && rl >= 2 && rt == 1) {
+          nearest(b.cx, cyp, s * 1.6, s * 5)?.accent = true; // >
+        } else if (fillr < .62 && rt >= 2 && rl == 1 && mw >= .9 && mw <= 1.7 && mh >= .9 && mh <= 1.6) {
+          nearest(b.cx, cyp, s * 1.6, s * 5)?.hand = 1; // V
+        } else if (mw >= 1.55 && mw <= 2.1 && mh >= 1.2 && mh <= 1.8 && fillr >= .4 && rel < -.9) {
+          // tr: نزدیک‌ترین نتِ همان جا (هر فاصلهٔ عمودی)
+          SheetNote? hit;
+          var bd = 1e9;
+          for (final n in onStaff) {
+            final dx = (n.x - b.cx).abs();
+            if (dx <= s * 1.5 && dx < bd) {
+              bd = dx;
+              hit = n;
+            }
+          }
+          hit?.ornament = 'trill';
+        } else if (mw >= 1.3 && mw <= 1.7 && mh >= 1.9 && mh <= 2.8 && fillr >= .2 && fillr <= .36) {
+          final hy = headY(b);
+          if (hy < 0) continue;
+          SheetNote? target;
+          for (final n in onStaff) {
+            if (n.x > b.cx && n.x - b.cx <= s * 3.2) {
+              target = n;
+              break;
+            }
+          }
+          if (target == null) continue;
+          final gd = 30 + ((st[4].$1 - (hy + top)) / (s / 2)).round();
+          target.graces.add(SheetNote(target.x, target.y, target.s, target.staff, gd, .25)..grace = true);
+        }
+      }
+    }
     // سکوت‌ها: ربع، دو و گرد. هشتم و شانزدهم عمداً خوانده نمی‌شوند چون با نت زینتی اشتباه می‌شوند
     if (heads.isNotEmpty) {
       for (final b in comps) {
