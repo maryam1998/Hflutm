@@ -88,6 +88,8 @@ class _CourseState extends State<CoursePage> {
   /// Merges assets/lessons.json, so lessons can be added without code.
   Future<void> load() async {
     final list = [...stages];
+    quiz = {};
+    photos = {};
     try {
       final data = jsonDecode(await rootBundle.loadString('assets/lessons.json'));
       for (final m in data['items']) {
@@ -106,10 +108,21 @@ class _CourseState extends State<CoursePage> {
     } catch (e) {
       debugPrint('lessons.json: $e');
     }
+    // ترتیب آموزشی: از مبتدی تا حرفه‌ای (درس‌های تازه به‌جای انتهای فهرست، سر جای خودشان می‌نشینند)
+    const learningOrder = [0, 1, 2, 3, 4, 10, 11, 12, 13, 5, 6, 14, 7, 15, 8, 9, 16];
+    final order = [
+      ...learningOrder.where((i) => i < list.length),
+      for (var i = 0; i < list.length; i++)
+        if (!learningOrder.contains(i)) i,
+    ];
+    final oldQuiz = quiz, oldPhotos = photos;
+    quiz = {for (var n = 0; n < order.length; n++) if (oldQuiz[order[n]] != null) n: oldQuiz[order[n]]!};
+    photos = {for (var n = 0; n < order.length; n++) if (oldPhotos[order[n]] != null) n: oldPhotos[order[n]]!};
+    final sorted = [for (final i in order) list[i]];
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      all = list;
+      all = sorted;
       done = (p.getStringList('course') ?? []).toSet();
       history = p.getStringList('history') ?? [];
       scores = {
