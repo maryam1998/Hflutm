@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +15,9 @@ import 'engrave.dart';
 import 'santur_play.dart';
 
 // «نت به آهنگ»: خواندن نت چاپی (کلید سل) از عکس یا PDF و نواختن آن
+
+/// اگر true باشد، صفحهٔ سنتور بعد از بازگشت از این صفحه نت‌ها را خودکار می‌نوازد
+bool sheetPlayOnSantur = false;
 
 // رنگ پیش‌فرض هر نت: دو ر می فا سل لا سی
 const noteColors = [
@@ -29,6 +33,7 @@ class SheetNote {
   double beats;
   double at = 0, dur = 0; // MusicXML: onset and written length in quarter notes
   int voice = 1, alter = 0, bar = 0;
+  double restBefore = 0; // سکوت (به ضرب) درست پیش از این نت
   bool up = true, tieStart = false, tiedStop = false;
   // تکنیک‌های سنتور
   final graces = <SheetNote>[]; // نت‌های زینتی پیش از این نت
@@ -45,11 +50,21 @@ class SheetNote {
   int get r => (d ~/ 7 - (n < 2 ? 4 : 3)).clamp(0, 2);
 }
 
+/// سکوتی که از روی عکس پیدا شده. slot: -۱ صدای بالا، ۰ وسط (همهٔ نت‌ها)، ۱ صدای پایین
+class RestMark {
+  RestMark(this.x, this.y, this.s, this.staff, this.beats, this.bar, this.slot, {this.whole = false});
+  final double x, y, s, beats;
+  final int staff, slot;
+  final bool whole;
+  int bar;
+}
+
 class SheetPageData {
   SheetPageData(this.rgba, this.w, this.h, this.notes);
   final Uint8List rgba;
   final int w, h;
   final List<SheetNote> notes;
+  final rests = <RestMark>[];
   ui.Image? image;
   Score? score;
 }
@@ -190,6 +205,7 @@ SheetPageData readSheet((Uint8List, int, int) args) {
     }
   }
   final notes = <SheetNote>[];
+  final restMarks = <RestMark>[];
   var barBase = 0;
   for (var si = 0; si < staves.length; si++) {
     final st = staves[si];
@@ -337,7 +353,8 @@ SheetPageData readSheet((Uint8List, int, int) args) {
       final t = stem(b);
       heads.add((b, t.$3 >= s * 2.4 ? 2 : 4, t.$2 <= b.cy));
     }
-    final dots = _blobs(img, w, rh)
+    final comps = _blobs(img, w, rh);
+    final dots = comps
         .where((d) => d.w >= s * .2 && d.w <= s * .6 && d.h >= s * .2 && d.h <= s * .6)
         .toList();
     heads.sort((a, b) => a.$1.cx.compareTo(b.$1.cx));
@@ -355,10 +372,60 @@ SheetPageData readSheet((Uint8List, int, int) args) {
         ..up = up
         ..bar = barBase + barX.where((v) => v < b.cx).length);
     }
+    // سکوت‌ها: ربع، دو و گرد. هشتم و شانزدهم عمداً خوانده نمی‌شوند چون با نت زینتی اشتباه می‌شوند
+    if (heads.isNotEmpty) {
+      for (final b in comps) {
+        if (b.border || b.cx < skip) continue;
+        final rw = b.w / s, rt = b.h / s, cy = b.cy + top;
+        String? kind;
+        if (rw >= .7 && rw <= 1.35 && rt >= 2.85 && rt <= 3.8) {
+          // ربع: زیگزاگ؛ برخلاف bemol/دیز هیچ خط عمودیِ بلند ندارد
+          var run = 0;
+          for (var x = b.x0; x <= b.x1; x++) {
+            var r = 0;
+            for (var y = b.y0; y <= b.y1; y++) {
+              if (img[y * w + x] == 1) {
+                r++;
+                run = max(run, r);
+              } else {
+                r = 0;
+              }
+            }
+          }
+          if (run / s / rt < .8) kind = 'quarter';
+        } else if (rw >= .8 && rw <= 1.7 && rt >= .3 && rt <= .7 && b.area >= b.w * b.h * .8) {
+          // مستطیل پُر: گرد زیر خط دوم آویزان است، دو روی خط وسط نشسته
+          final mid = (st[1].$1 + st[2].$1) / 2;
+          if (cy >= st[1].$1 - s * .2 && cy < mid) {
+            kind = 'whole';
+          } else if (cy >= mid && cy <= st[2].$1 + s * .2) {
+            kind = 'half';
+          }
+        }
+        if (kind == null) continue;
+        var beats = kind == 'quarter' ? 1.0 : kind == 'half' ? 2.0 : 4.0;
+        if (dots.any((o) => o.cx > b.x1 && o.cx - b.x1 < s * 1.3 && (o.cy - b.cy).abs() < s)) beats *= 1.5;
+        final rel = (cy - st[0].$1) / s; // ۰ = خط بالا، ۴ = خط پایین
+        final slot = kind == 'quarter' ? (rel < 1.2 ? -1 : (rel > 2.8 ? 1 : 0)) : 0;
+        restMarks.add(RestMark(b.cx, cy, s, si, beats, barBase + barX.where((v) => v < b.cx).length, slot,
+            whole: kind == 'whole'));
+      }
+    }
     final here = notes.where((n) => n.staff == si);
-    if (here.isNotEmpty) barBase = here.map((n) => n.bar).reduce(max) + 1;
+    if (here.isNotEmpty) {
+      barBase = [...here.map((n) => n.bar), ...restMarks.where((r) => r.staff == si).map((r) => r.bar)].reduce(max) + 1;
+    }
   }
-  return SheetPageData(rgba, w, h, notes);
+  // سکوتِ وسط (که همهٔ صداها را ساکت می‌کند) به نتِ بعدی‌اش می‌چسبد
+  for (final r in restMarks.where((r) => r.slot == 0)) {
+    for (final n in notes) {
+      if (n.staff > r.staff || n.staff == r.staff && n.x > r.x) {
+        n.restBefore += r.beats;
+        break;
+      }
+    }
+  }
+  return SheetPageData(rgba, w, h, notes)..rests.addAll(restMarks);
 }
 
 Future<(Uint8List, int, int)> _decode(Uint8List bytes) async {
@@ -611,7 +678,31 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   int run = 0;
   // کلید دکمه‌های تکنیک (برای اسکرول خودکار به تکنیکِ در حال اجرا)
   final chipKeys = List.generate(24, (_) => GlobalKey());
-  SheetNote? scrolledFor;
+  Object? scrolledFor; // نت (حالت ویرایش) یا شمارندهٔ روشن‌شدن (هنگام پخش)
+
+  // روشن/خاموش‌شدن دکمه‌های تکنیک هنگام پخش
+  // کلیدها به همان ترتیب دکمه‌های techniqueBar هستند (کلید 'none' = دکمهٔ بدون حالت)
+  static const _techIds = [
+    'trem', 'graceUp', 'graceDown', 'none', 'trill', 'mordent', 'turn',
+    'accent', 'tenuto', 'staccato', 'arp', 'gliss', 'fermata', 'handR', 'handL',
+  ];
+  Set<String> lit = {}; // تکنیک‌های روشنِ لحظهٔ پخش
+  int litSeq = 0; // هر رویداد روشن‌شدن یک شماره؛ تایمرهای قدیمی نادیده گرفته می‌شوند
+  int liveRun = -1; // شمارهٔ پخشی که دکمه‌ها را زنده دنبال می‌کند
+  bool get live => liveRun == run;
+
+  /// دکمه‌های تکنیک نتِ تازه را جایگزین قبلی‌ها می‌کند و هرکدام پس از مدتش خاموش می‌شود
+  void light(Map<String, double> m) {
+    final seq = ++litSeq;
+    final keys = m.keys.toSet();
+    if (!(keys.length == lit.length && keys.containsAll(lit))) lit = keys;
+    m.forEach((k, durMs) {
+      Timer(Duration(milliseconds: durMs.round()), () {
+        if (!mounted || seq != litSeq || !lit.contains(k)) return;
+        setState(() => lit = {...lit}..remove(k));
+      });
+    });
+  }
 
   List<SheetNote> get all => [for (final p in pages) ...p.notes];
 
@@ -656,23 +747,44 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     }
   }
 
-  /// فایل واردشده را در تاریخچه نگه می‌دارد (نسخهٔ تکراری جایگزین می‌شود)
+  Future<File> _histFile(String id) async {
+    final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/sheet_history');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return File('${dir.path}/$id.bin');
+  }
+
+  /// بایت‌های یک فایل تاریخچه (روی حافظهٔ گوشی؛ نسخه‌های قدیمی‌تر از تنظیمات خوانده می‌شوند)
+  Future<Uint8List?> readHistory(String id) async {
+    try {
+      final f = await _histFile(id);
+      if (await f.exists()) return await f.readAsBytes();
+      final old = (await SharedPreferences.getInstance()).getString('sheet_file_$id');
+      return old == null ? null : base64Decode(old);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> deleteHistory(String id) async {
+    try {
+      final f = await _histFile(id);
+      if (await f.exists()) await f.delete();
+      await (await SharedPreferences.getInstance()).remove('sheet_file_$id');
+    } catch (_) {}
+  }
+
+  /// فایل واردشده را روی گوشی در تاریخچه نگه می‌دارد (نسخهٔ تکراری جایگزین می‌شود)
   Future<bool> saveHistory(String name, Uint8List bytes) async {
-    if (bytes.length > 4 * 1024 * 1024) return false;
     try {
       final p = await SharedPreferences.getInstance();
       final idx = await historyIndex();
       for (final e in idx.where((e) => e['name'] == name && e['size'] == bytes.length).toList()) {
-        await p.remove('sheet_file_${e['id']}');
+        await deleteHistory('${e['id']}');
         idx.remove(e);
       }
       final id = DateTime.now().millisecondsSinceEpoch.toString();
-      await p.setString('sheet_file_$id', base64Encode(bytes));
+      await (await _histFile(id)).writeAsBytes(bytes, flush: true);
       idx.insert(0, {'id': id, 'name': name, 'size': bytes.length, 'ts': DateTime.now().millisecondsSinceEpoch});
-      while (idx.length > 30) {
-        final old = idx.removeLast();
-        await p.remove('sheet_file_${old['id']}');
-      }
       await p.setString(_histKey, jsonEncode(idx));
       return true;
     } catch (_) {
@@ -701,16 +813,16 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                           final d = DateTime.fromMillisecondsSinceEpoch((e['ts'] as num).toInt());
                           return '${d.year}/${two(d.month)}/${two(d.day)}  ${two(d.hour)}:${two(d.minute)}';
                         }()),
-                        onTap: () {
-                          final b = p.getString('sheet_file_${e['id']}');
-                          Navigator.pop(c);
-                          if (b != null) openBytes('${e['name']}', base64Decode(b));
+                        onTap: () async {
+                          final b = await readHistory('${e['id']}');
+                          if (c.mounted) Navigator.pop(c);
+                          if (b != null && mounted) openBytes('${e['name']}', b);
                         },
                         trailing: IconButton(
                           tooltip: 'حذف از تاریخچه',
                           icon: const Icon(Icons.close),
                           onPressed: () async {
-                            await p.remove('sheet_file_${e['id']}');
+                            await deleteHistory('${e['id']}');
                             idx.remove(e);
                             await p.setString(_histKey, jsonEncode(idx));
                             set(() {});
@@ -737,9 +849,12 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     try {
       Future<void> add((Uint8List, int, int) raw) async {
         final p = await compute(readSheet, raw);
-        final base = all.isEmpty ? 0 : all.map((n) => n.bar).reduce(max) + 1;
+        final base = all.isEmpty ? 0 : [...all.map((n) => n.bar), for (final q in pages) ...q.rests.map((r) => r.bar)].reduce(max) + 1;
         for (final n in p.notes) {
           n.bar += base;
+        }
+        for (final r in p.rests) {
+          r.bar += base;
         }
         final done = Completer<ui.Image>();
         ui.decodeImageFromPixels(p.rgba, p.w, p.h, ui.PixelFormat.rgba8888, done.complete);
@@ -777,7 +892,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       final found = techniqueSummary(all);
       info = all.isEmpty
           ? 'نتی پیدا نشد؛ تصویر واضح و صاف‌تری بده'
-          : '${all.length} نت پیدا شد. برای اصلاح روی هر نت بزن${found.isEmpty ? '' : ' | $found'}';
+          : '${all.length} نت${pages.fold<int>(0, (a, q) => a + q.rests.length) > 0 ? ' و ${pages.fold<int>(0, (a, q) => a + q.rests.length)} سکوت' : ''} پیدا شد. برای اصلاح روی هر نت بزن${found.isEmpty ? '' : ' | $found'}';
       if (save && all.isNotEmpty && !await saveHistory(name, bytes)) {
         info = '$info | ذخیره در تاریخچه ممکن نشد';
       }
@@ -831,11 +946,29 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   /// Recognized (and corrected) notes as MusicXML with measures, key, meter, two voices and the santur techniques.
   String buildXml(int fifths, String meter, bool voices) {
     const types = {1: '32nd', 2: '16th', 4: 'eighth', 8: 'quarter', 16: 'half', 32: 'whole'};
-    (String, int) voiceXml(List<SheetNote> ns, int voice) {
+    final meterParts = meter.split('/');
+    final barLen = int.parse(meterParts[0]) * 4 / int.parse(meterParts[1]); // طول میزان به ضرب
+    (String, int) voiceXml(List<SheetNote> ns, int voice, List<RestMark> rs) {
       ns.sort((a, b) => a.x.compareTo(b.x));
+      final rq = [...rs]..sort((a, b) => a.x.compareTo(b.x));
+      var ri = 0;
       final out = StringBuffer();
       var total = 0;
+      void rest(RestMark r) {
+        final len = max(1, ((r.whole ? barLen : r.beats) * 8).round());
+        var base = 1;
+        while (base * 2 <= min(len, 32)) {
+          base *= 2;
+        }
+        out.write('<note><rest/><duration>$len</duration><voice>$voice</voice><type>${types[base]}</type>'
+            '${len * 2 == base * 3 ? '<dot/>' : ''}</note>');
+        total += len;
+      }
+
       for (var i = 0; i < ns.length;) {
+        while (ri < rq.length && rq[ri].x < ns[i].x) {
+          rest(rq[ri++]);
+        }
         final g = [ns[i]];
         var j = i + 1;
         while (j < ns.length && ns[j].x - ns[i].x < ns[i].s * .6) {
@@ -890,6 +1023,9 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         }
         total += len;
       }
+      while (ri < rq.length) {
+        rest(rq[ri++]);
+      }
       return (out.toString(), total);
     }
 
@@ -901,10 +1037,19 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     final out = StringBuffer('<?xml version="1.0" encoding="UTF-8"?>\n<score-partwise version="3.1">'
         '<part-list><score-part id="P1"><part-name>Santur</part-name></score-part></part-list><part id="P1">');
     var number = 1;
-    for (final k in (bars.keys.toList()..sort())) {
-      final ns = bars[k]!;
+    final rbars = <int, List<RestMark>>{};
+    for (final p in pages) {
+      for (final r in p.rests) {
+        rbars.putIfAbsent(r.bar, () => []).add(r);
+      }
+    }
+    for (final k in ({...bars.keys, ...rbars.keys}.toList()..sort())) {
+      final ns = bars[k] ?? <SheetNote>[];
+      final br = rbars[k] ?? <RestMark>[];
       final top = voices ? ns.where((n) => n.up).toList() : ns, low = voices ? ns.where((n) => !n.up).toList() : <SheetNote>[];
-      final a = voiceXml(top, 1), b = voiceXml(low, 2);
+      final restsTop = voices ? br.where((r) => r.slot <= 0).toList() : br.where((r) => r.slot == 0).toList();
+      final restsLow = voices ? br.where((r) => r.slot > 0).toList() : <RestMark>[];
+      final a = voiceXml(top, 1, restsTop), b = voiceXml(low, 2, restsLow);
       out.write('<measure number="$number">');
       if (number == 1) {
         out.write('<attributes><divisions>8</divisions><key><fifths>$fifths</fifths></key>'
@@ -974,6 +1119,11 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
     if (from < 0 || from == list.length - 1) from = 0;
     for (final g in list.skip(from)) {
       if (!mounted || id != run) return;
+      final pause = g.map((n) => n.restBefore).reduce(max);
+      if (pause > 0) {
+        await Future.delayed(Duration(milliseconds: (60000 / bpm * pause).round()));
+        if (!mounted || id != run) return;
+      }
       setState(() => current = g.first);
       follow(g.first);
       for (final n in g) {
@@ -984,10 +1134,19 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
   }
 
   /// اجرای فهرست ضربه‌ها با ساعت دقیق (نه جمع‌شدن تأخیرها)
-  Future<void> perform(List<Strike> strikes, int from, int id) async {
+  Future<void> perform(List<Strike> strikes, int from, int id, {bool liveTech = false}) async {
     if (strikes.isEmpty) return;
     final origin = strikes[from].ms;
     final sw = Stopwatch()..start();
+    var litEnd = 0.0; // زمانی که آخرین دکمهٔ روشن خاموش می‌شود
+    if (liveTech) {
+      // دکمه‌های تکنیک از همین لحظه فقط تکنیک‌های در حال اجرا را نشان می‌دهند
+      setState(() {
+        litSeq++;
+        lit = {};
+        liveRun = id;
+      });
+    }
     for (var i = from; i < strikes.length; i++) {
       final s = strikes[i];
       final wait = s.ms - origin - sw.elapsedMilliseconds;
@@ -1004,13 +1163,30 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         widget.onPluck(s.r, s.n);
       }
       final note = s.note;
-      if (note != null) {
+      final lt = liveTech ? s.lit : null;
+      if (note != null || lt != null) {
         setState(() {
-          current = note;
-          if (s.label.isNotEmpty) info = s.label;
+          if (note != null) {
+            current = note;
+            if (s.label.isNotEmpty) info = s.label;
+          }
+          if (lt != null) light(lt);
         });
-        follow(note);
+        if (lt != null) {
+          litEnd = s.ms + lt.values.fold<double>(0, (a, b) => max(a, b));
+        }
+        if (note != null) follow(note);
       }
+    }
+    // آخرین تکنیک هم تا پایان مدتش روشن بماند، بعد دکمه‌ها به حالت عادی برگردند
+    final rest = litEnd - origin - sw.elapsedMilliseconds;
+    if (liveTech && rest > 0) await Future.delayed(Duration(milliseconds: rest.ceil() + 30));
+    if (liveTech && mounted && id == run) {
+      setState(() {
+        litSeq++;
+        lit = {};
+        liveRun = -1;
+      });
     }
   }
 
@@ -1030,7 +1206,7 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
         }
       }
     }
-    await perform(strikes, from, id);
+    await perform(strikes, from, id, liveTech: true);
   }
 
   /// شنیدن یک نت با تکنیک‌هایش
@@ -1109,14 +1285,33 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
       ('دست راست', c.hand == 0, (n) => n.hand = n.hand == 0 ? -1 : 0, const Color(0xFF4C8DFF)),
       ('دست چپ', c.hand == 1, (n) => n.hand = n.hand == 1 ? -1 : 1, const Color(0xFFFF8A4C)),
     ];
+    // هنگام پخش فقط تکنیکِ در حال اجرا روشن است و بعد از مدتش خاموش می‌شود؛
+    // در حالت عادی (انتخاب/ویرایش نت) تکنیک‌های همان نت روشن‌اند
+    final liveNow = live;
+    bool isOn(int i) => liveNow ? lit.contains(_techIds[i]) : items[i].$2;
     // اولین تکنیک روشن را در دید بیاور
-    if (scrolledFor != c) {
-      scrolledFor = c;
-      final first = items.indexWhere((e) => e.$2);
+    final stamp = liveNow ? litSeq : c;
+    if (scrolledFor != stamp) {
+      scrolledFor = stamp;
+      var first = -1;
+      for (var i = 0; i < items.length; i++) {
+        if (isOn(i)) {
+          first = i;
+          break;
+        }
+      }
       if (first >= 0) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final ctx = chipKeys[first].currentContext;
-          if (ctx != null) Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 150), alignment: .5);
+          if (ctx == null) return;
+          if (liveNow) {
+            // هنگام پخش فقط اگر دکمه بیرون از دید است حرکت کن (بدون لرزش)
+            Scrollable.ensureVisible(ctx,
+                duration: const Duration(milliseconds: 150),
+                alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+          } else {
+            Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 150), alignment: .5);
+          }
         });
       }
     }
@@ -1132,14 +1327,14 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
               duration: const Duration(milliseconds: 120),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
-                boxShadow: items[i].$2 ? [BoxShadow(color: items[i].$4.withAlpha(150), blurRadius: 10, spreadRadius: 1)] : null,
+                boxShadow: isOn(i) ? [BoxShadow(color: items[i].$4.withAlpha(150), blurRadius: 10, spreadRadius: 1)] : null,
               ),
               child: FilterChip(
                 label: Text(items[i].$1,
                     style: TextStyle(
-                        color: items[i].$2 ? Colors.white : null,
-                        fontWeight: items[i].$2 ? FontWeight.bold : null)),
-                selected: items[i].$2,
+                        color: isOn(i) ? Colors.white : null,
+                        fontWeight: isOn(i) ? FontWeight.bold : null)),
+                selected: isOn(i),
                 showCheckmark: false,
                 selectedColor: items[i].$4,
                 onSelected: (_) => tech(items[i].$3),
@@ -1272,6 +1467,15 @@ class _SheetPlayerPageState extends State<SheetPlayerPage> {
                 TextButton(
                     onPressed: busy || all.isEmpty ? null : () => Navigator.pop(context, text),
                     child: const Text('ارسال به سنتور')),
+                TextButton(
+                    onPressed: busy || all.isEmpty
+                        ? null
+                        : () {
+                            run++;
+                            sheetPlayOnSantur = true;
+                            Navigator.pop(context, text);
+                          },
+                    child: const Text('اجرا روی سنتور')),
               ]),
             ),
             Text(current == null
