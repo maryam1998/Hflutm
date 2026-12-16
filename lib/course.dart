@@ -8,6 +8,7 @@ import 'lesson.dart';
 import 'techniques.dart';
 import 'playalong.dart';
 import 'handcam.dart';
+import 'figures.dart';
 
 class Stage {
   const Stage(this.title, this.points, {this.links = const [], this.drills = const {}});
@@ -240,10 +241,12 @@ class _CourseState extends State<CoursePage> {
                 Image.asset(f,
                     height: 360,
                     errorBuilder: (_, __, ___) => Text('جای عکس واقعی: $f', style: const TextStyle(color: Colors.white54))),
-              for (final p in s.points)
+              for (var n = 0; n < s.points.length; n++) ...[
                 Padding(
                     padding: const EdgeInsets.only(top: 10),
-                    child: Text(p, style: const TextStyle(fontSize: 16, height: 1.7))),
+                    child: Text(s.points[n], style: const TextStyle(fontSize: 16, height: 1.7))),
+                ...lessonFigures(s.title, n),
+              ],
               const SizedBox(height: 16),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final k in s.links) link(k),
