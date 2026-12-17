@@ -14,6 +14,7 @@ import 'transcribe.dart';
 import 'lesson.dart';
 import 'playalong.dart';
 import 'course.dart';
+import 'game.dart';
 import 'sheet.dart';
 
 Future<void> main() async {
@@ -439,6 +440,17 @@ class _HomeState extends State<Home> {
                               child: PlayAlongPage(text: text.text, bpm: bpm, strings: strings))));
                 },
                 child: const Text('با من بنواز'),
+              ),
+              TextButton(
+                onPressed: () {
+                  run++;
+                  Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const Directionality(
+                              textDirection: TextDirection.rtl, child: GamePage())));
+                },
+                child: const Text('بازی ملودی‌ها'),
               ),
               IconButton(tooltip: 'پخش', onPressed: play, icon: const Icon(Icons.play_arrow)),
               IconButton(tooltip: 'توقف', onPressed: () => run++, icon: const Icon(Icons.stop)),

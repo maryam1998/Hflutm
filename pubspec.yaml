@@ -20,6 +20,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/lessons.json
+    - assets/santur_long_melodies.json
     - assets/media/hand_r.png
     - assets/media/hand_l.png
     - assets/media/posture.png

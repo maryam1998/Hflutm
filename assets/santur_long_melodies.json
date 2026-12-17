@@ -1,0 +1,1394 @@
+{
+  "schemaVersion": "1.0",
+  "instrument": "santur",
+  "tuning": "Shur_Sol",
+  "zones": {
+    "white": {
+      "titleFa": "سیم سفید",
+      "prefix": "white_b",
+      "bridges": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    "yellow": {
+      "titleFa": "سیم زرد",
+      "prefix": "yellow_b",
+      "bridges": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    "behind": {
+      "titleFa": "پشت خرک",
+      "prefix": "behind_b",
+      "bridges": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  },
+  "tracks": [
+    {
+      "id": "track_01_white_strings_long",
+      "titleFa": "۱. سماع سیم‌های سفید (قطعه بلند تمرینی)",
+      "zoneFocus": "white",
+      "bpm": 82,
+      "approxDurationSec": 20.08,
+      "descriptionFa": "قطعه طولانی و غنایی ویژه سیم‌های سفید برای شناخت رنگ صدای روشن و جای نت‌ها روی خرک‌های مختلف.",
+      "notes": [
+        {
+          "time": 0.0,
+          "duration": 0.54,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 0.6,
+          "duration": 0.45,
+          "note": "Si4",
+          "label": "سی (سفید)",
+          "stringId": "white_b4",
+          "zone": "white",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 1.1,
+          "duration": 0.63,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 1.8,
+          "duration": 0.45,
+          "note": "Si4",
+          "label": "سی (سفید)",
+          "stringId": "white_b4",
+          "zone": "white",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 2.3,
+          "duration": 0.54,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 2.9,
+          "duration": 0.81,
+          "note": "Sol4",
+          "label": "سل (سفید)",
+          "stringId": "white_b2",
+          "zone": "white",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 3.8,
+          "duration": 0.45,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 4.3,
+          "duration": 0.45,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 4.8,
+          "duration": 0.54,
+          "note": "Re5",
+          "label": "رِ (سفید)",
+          "stringId": "white_b6",
+          "zone": "white",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 5.4,
+          "duration": 0.63,
+          "note": "Mi5",
+          "label": "می (سفید)",
+          "stringId": "white_b7",
+          "zone": "white",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 6.1,
+          "duration": 0.45,
+          "note": "Re5",
+          "label": "رِ (سفید)",
+          "stringId": "white_b6",
+          "zone": "white",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 6.6,
+          "duration": 0.54,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 7.2,
+          "duration": 0.81,
+          "note": "Si4",
+          "label": "سی (سفید)",
+          "stringId": "white_b4",
+          "zone": "white",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 8.1,
+          "duration": 0.45,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 8.6,
+          "duration": 0.45,
+          "note": "Si4",
+          "label": "سی (سفید)",
+          "stringId": "white_b4",
+          "zone": "white",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 9.1,
+          "duration": 0.45,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 9.6,
+          "duration": 0.45,
+          "note": "Si4",
+          "label": "سی (سفید)",
+          "stringId": "white_b4",
+          "zone": "white",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 10.1,
+          "duration": 0.63,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 10.8,
+          "duration": 0.54,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 11.4,
+          "duration": 0.9,
+          "note": "Sol4",
+          "label": "سل (سفید)",
+          "stringId": "white_b2",
+          "zone": "white",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 12.4,
+          "duration": 0.45,
+          "note": "Sol4",
+          "label": "سل (سفید)",
+          "stringId": "white_b2",
+          "zone": "white",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 12.9,
+          "duration": 0.45,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 13.4,
+          "duration": 0.45,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 13.9,
+          "duration": 0.54,
+          "note": "Re5",
+          "label": "رِ (سفید)",
+          "stringId": "white_b6",
+          "zone": "white",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 14.5,
+          "duration": 0.54,
+          "note": "Mi5",
+          "label": "می (سفید)",
+          "stringId": "white_b7",
+          "zone": "white",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 15.1,
+          "duration": 0.72,
+          "note": "Fa5",
+          "label": "فا (سفید)",
+          "stringId": "white_b8",
+          "zone": "white",
+          "bridge": 8,
+          "velocity": 0.85
+        },
+        {
+          "time": 15.9,
+          "duration": 0.54,
+          "note": "Mi5",
+          "label": "می (سفید)",
+          "stringId": "white_b7",
+          "zone": "white",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 16.5,
+          "duration": 0.54,
+          "note": "Re5",
+          "label": "رِ (سفید)",
+          "stringId": "white_b6",
+          "zone": "white",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 17.1,
+          "duration": 0.63,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 17.8,
+          "duration": 0.54,
+          "note": "Si4",
+          "label": "سی (سفید)",
+          "stringId": "white_b4",
+          "zone": "white",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 18.4,
+          "duration": 0.54,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 19.0,
+          "duration": 1.08,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        }
+      ]
+    },
+    {
+      "id": "track_02_yellow_strings_long",
+      "titleFa": "۲. نجوای سیم‌های زرد (قطعه بلند تمرینی)",
+      "zoneFocus": "yellow",
+      "bpm": 80,
+      "approxDurationSec": 18.880000000000003,
+      "descriptionFa": "قطعه طولانی روی سیم‌های زرد برای درک صدای گرم، عمیق و طنین‌بخش بم‌تر در مقایسه با سیم‌های سفید.",
+      "notes": [
+        {
+          "time": 0.0,
+          "duration": 0.54,
+          "note": "Fa3",
+          "label": "فا (زرد)",
+          "stringId": "yellow_b1",
+          "zone": "yellow",
+          "bridge": 1,
+          "velocity": 0.85
+        },
+        {
+          "time": 0.6,
+          "duration": 0.54,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 1.2,
+          "duration": 0.54,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 1.8,
+          "duration": 0.54,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 2.4,
+          "duration": 0.63,
+          "note": "Fa3",
+          "label": "فا (زرد)",
+          "stringId": "yellow_b1",
+          "zone": "yellow",
+          "bridge": 1,
+          "velocity": 0.85
+        },
+        {
+          "time": 3.1,
+          "duration": 0.81,
+          "note": "Mi3",
+          "label": "می (زرد)",
+          "stringId": "yellow_b1",
+          "zone": "yellow",
+          "bridge": 1,
+          "velocity": 0.85
+        },
+        {
+          "time": 4.0,
+          "duration": 0.45,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 4.5,
+          "duration": 0.45,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 5.0,
+          "duration": 0.54,
+          "note": "Si3",
+          "label": "سی (زرد)",
+          "stringId": "yellow_b4",
+          "zone": "yellow",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 5.6,
+          "duration": 0.54,
+          "note": "Do4",
+          "label": "دو (زرد)",
+          "stringId": "yellow_b5",
+          "zone": "yellow",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 6.2,
+          "duration": 0.54,
+          "note": "Si3",
+          "label": "سی (زرد)",
+          "stringId": "yellow_b4",
+          "zone": "yellow",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 6.8,
+          "duration": 0.54,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 7.4,
+          "duration": 0.81,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 8.3,
+          "duration": 0.45,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 8.8,
+          "duration": 0.45,
+          "note": "Do4",
+          "label": "دو (زرد)",
+          "stringId": "yellow_b5",
+          "zone": "yellow",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 9.3,
+          "duration": 0.54,
+          "note": "Re4",
+          "label": "رِ (زرد)",
+          "stringId": "yellow_b6",
+          "zone": "yellow",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 9.9,
+          "duration": 0.63,
+          "note": "Mi4",
+          "label": "می (زرد)",
+          "stringId": "yellow_b7",
+          "zone": "yellow",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 10.6,
+          "duration": 0.45,
+          "note": "Re4",
+          "label": "رِ (زرد)",
+          "stringId": "yellow_b6",
+          "zone": "yellow",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 11.1,
+          "duration": 0.45,
+          "note": "Do4",
+          "label": "دو (زرد)",
+          "stringId": "yellow_b5",
+          "zone": "yellow",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 11.6,
+          "duration": 0.45,
+          "note": "Si3",
+          "label": "سی (زرد)",
+          "stringId": "yellow_b4",
+          "zone": "yellow",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 12.1,
+          "duration": 0.45,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 12.6,
+          "duration": 0.81,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 13.5,
+          "duration": 0.54,
+          "note": "Fa3",
+          "label": "فا (زرد)",
+          "stringId": "yellow_b1",
+          "zone": "yellow",
+          "bridge": 1,
+          "velocity": 0.85
+        },
+        {
+          "time": 14.1,
+          "duration": 0.54,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 14.7,
+          "duration": 0.54,
+          "note": "Do4",
+          "label": "دو (زرد)",
+          "stringId": "yellow_b5",
+          "zone": "yellow",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 15.3,
+          "duration": 0.63,
+          "note": "Re4",
+          "label": "رِ (زرد)",
+          "stringId": "yellow_b6",
+          "zone": "yellow",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 16.0,
+          "duration": 0.54,
+          "note": "Do4",
+          "label": "دو (زرد)",
+          "stringId": "yellow_b5",
+          "zone": "yellow",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 16.6,
+          "duration": 0.54,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 17.2,
+          "duration": 0.54,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 17.8,
+          "duration": 1.08,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        }
+      ]
+    },
+    {
+      "id": "track_03_behind_bridge_long",
+      "titleFa": "۳. زنگ پشت خرک (قطعه بلند تمرینی)",
+      "zoneFocus": "behind",
+      "bpm": 78,
+      "approxDurationSec": 17.78,
+      "descriptionFa": "قطعه طولانی ویژه پشت خرک‌ها برای آشنایی با صدای زیر، زنگ‌دار و ظریف این بخش.",
+      "notes": [
+        {
+          "time": 0.0,
+          "duration": 0.45,
+          "note": "Mi5",
+          "label": "می (پشت خرک)",
+          "stringId": "behind_b4",
+          "zone": "behind",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 0.5,
+          "duration": 0.45,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 1.0,
+          "duration": 0.45,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 1.5,
+          "duration": 0.54,
+          "note": "La5",
+          "label": "لا (پشت خرک)",
+          "stringId": "behind_b7",
+          "zone": "behind",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 2.1,
+          "duration": 0.45,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 2.6,
+          "duration": 0.45,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 3.1,
+          "duration": 0.81,
+          "note": "Mi5",
+          "label": "می (پشت خرک)",
+          "stringId": "behind_b4",
+          "zone": "behind",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 4.0,
+          "duration": 0.45,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 4.5,
+          "duration": 0.45,
+          "note": "La5",
+          "label": "لا (پشت خرک)",
+          "stringId": "behind_b7",
+          "zone": "behind",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 5.0,
+          "duration": 0.54,
+          "note": "Si5",
+          "label": "سی (پشت خرک)",
+          "stringId": "behind_b8",
+          "zone": "behind",
+          "bridge": 8,
+          "velocity": 0.85
+        },
+        {
+          "time": 5.6,
+          "duration": 0.63,
+          "note": "Do6",
+          "label": "دو (پشت خرک)",
+          "stringId": "behind_b9",
+          "zone": "behind",
+          "bridge": 9,
+          "velocity": 0.85
+        },
+        {
+          "time": 6.3,
+          "duration": 0.45,
+          "note": "Si5",
+          "label": "سی (پشت خرک)",
+          "stringId": "behind_b8",
+          "zone": "behind",
+          "bridge": 8,
+          "velocity": 0.85
+        },
+        {
+          "time": 6.8,
+          "duration": 0.45,
+          "note": "La5",
+          "label": "لا (پشت خرک)",
+          "stringId": "behind_b7",
+          "zone": "behind",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 7.3,
+          "duration": 0.45,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 7.8,
+          "duration": 0.81,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 8.7,
+          "duration": 0.45,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 9.2,
+          "duration": 0.45,
+          "note": "La5",
+          "label": "لا (پشت خرک)",
+          "stringId": "behind_b7",
+          "zone": "behind",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 9.7,
+          "duration": 0.45,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 10.2,
+          "duration": 0.45,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 10.7,
+          "duration": 0.54,
+          "note": "Mi5",
+          "label": "می (پشت خرک)",
+          "stringId": "behind_b4",
+          "zone": "behind",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 11.3,
+          "duration": 0.54,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 11.9,
+          "duration": 0.54,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 12.5,
+          "duration": 0.9,
+          "note": "La5",
+          "label": "لا (پشت خرک)",
+          "stringId": "behind_b7",
+          "zone": "behind",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 13.5,
+          "duration": 0.45,
+          "note": "Si5",
+          "label": "سی (پشت خرک)",
+          "stringId": "behind_b8",
+          "zone": "behind",
+          "bridge": 8,
+          "velocity": 0.85
+        },
+        {
+          "time": 14.0,
+          "duration": 0.45,
+          "note": "La5",
+          "label": "لا (پشت خرک)",
+          "stringId": "behind_b7",
+          "zone": "behind",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 14.5,
+          "duration": 0.45,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 15.0,
+          "duration": 0.45,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 15.5,
+          "duration": 0.54,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 16.1,
+          "duration": 0.54,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 16.7,
+          "duration": 1.08,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        }
+      ]
+    },
+    {
+      "id": "track_04_full_santur_suite_long",
+      "titleFa": "۴. سوئیت جامع سنتور (ترکیب سفید، زرد و پشت خرک)",
+      "zoneFocus": "all",
+      "bpm": 84,
+      "approxDurationSec": 22.479999999999997,
+      "descriptionFa": "قطعه بلند ترکیبی با حرکت پیوسته میان سیم‌های زرد، سیم‌های سفید و پشت خرک برای تقویت گوش و تسلط کامل بر ساز.",
+      "notes": [
+        {
+          "time": 0.0,
+          "duration": 0.54,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 0.6,
+          "duration": 0.54,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 1.2,
+          "duration": 0.54,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 1.8,
+          "duration": 0.54,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 2.4,
+          "duration": 0.54,
+          "note": "Si4",
+          "label": "سی (سفید)",
+          "stringId": "white_b4",
+          "zone": "white",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 3.0,
+          "duration": 0.72,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 3.8,
+          "duration": 0.45,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 4.3,
+          "duration": 0.45,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 4.8,
+          "duration": 0.54,
+          "note": "La5",
+          "label": "لا (پشت خرک)",
+          "stringId": "behind_b7",
+          "zone": "behind",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 5.4,
+          "duration": 0.45,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 5.9,
+          "duration": 0.45,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 6.4,
+          "duration": 0.45,
+          "note": "Si4",
+          "label": "سی (سفید)",
+          "stringId": "white_b4",
+          "zone": "white",
+          "bridge": 4,
+          "velocity": 0.85
+        },
+        {
+          "time": 6.9,
+          "duration": 0.72,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 7.7,
+          "duration": 0.45,
+          "note": "Fa3",
+          "label": "فا (زرد)",
+          "stringId": "yellow_b1",
+          "zone": "yellow",
+          "bridge": 1,
+          "velocity": 0.85
+        },
+        {
+          "time": 8.2,
+          "duration": 0.45,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 8.7,
+          "duration": 0.45,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 9.2,
+          "duration": 0.45,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 9.7,
+          "duration": 0.45,
+          "note": "Re5",
+          "label": "رِ (سفید)",
+          "stringId": "white_b6",
+          "zone": "white",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 10.2,
+          "duration": 0.45,
+          "note": "Mi5",
+          "label": "می (سفید)",
+          "stringId": "white_b7",
+          "zone": "white",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 10.7,
+          "duration": 0.45,
+          "note": "La5",
+          "label": "لا (پشت خرک)",
+          "stringId": "behind_b7",
+          "zone": "behind",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 11.2,
+          "duration": 0.45,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 11.7,
+          "duration": 0.45,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 12.2,
+          "duration": 0.54,
+          "note": "Re5",
+          "label": "رِ (سفید)",
+          "stringId": "white_b6",
+          "zone": "white",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 12.8,
+          "duration": 0.54,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 13.4,
+          "duration": 0.72,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 14.2,
+          "duration": 0.54,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 14.8,
+          "duration": 0.54,
+          "note": "Do4",
+          "label": "دو (زرد)",
+          "stringId": "yellow_b5",
+          "zone": "yellow",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 15.4,
+          "duration": 0.54,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 16.0,
+          "duration": 0.54,
+          "note": "Re5",
+          "label": "رِ (سفید)",
+          "stringId": "white_b6",
+          "zone": "white",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 16.6,
+          "duration": 0.54,
+          "note": "Mi5",
+          "label": "می (سفید)",
+          "stringId": "white_b7",
+          "zone": "white",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 17.2,
+          "duration": 0.54,
+          "note": "Fa5",
+          "label": "فا (پشت خرک)",
+          "stringId": "behind_b5",
+          "zone": "behind",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 17.8,
+          "duration": 0.54,
+          "note": "Sol5",
+          "label": "سل (پشت خرک)",
+          "stringId": "behind_b6",
+          "zone": "behind",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 18.4,
+          "duration": 0.54,
+          "note": "Mi5",
+          "label": "می (سفید)",
+          "stringId": "white_b7",
+          "zone": "white",
+          "bridge": 7,
+          "velocity": 0.85
+        },
+        {
+          "time": 19.0,
+          "duration": 0.54,
+          "note": "Re5",
+          "label": "رِ (سفید)",
+          "stringId": "white_b6",
+          "zone": "white",
+          "bridge": 6,
+          "velocity": 0.85
+        },
+        {
+          "time": 19.6,
+          "duration": 0.54,
+          "note": "Do5",
+          "label": "دو (سفید)",
+          "stringId": "white_b5",
+          "zone": "white",
+          "bridge": 5,
+          "velocity": 0.85
+        },
+        {
+          "time": 20.2,
+          "duration": 0.54,
+          "note": "La3",
+          "label": "لا (زرد)",
+          "stringId": "yellow_b3",
+          "zone": "yellow",
+          "bridge": 3,
+          "velocity": 0.85
+        },
+        {
+          "time": 20.8,
+          "duration": 0.54,
+          "note": "Sol3",
+          "label": "سل (زرد)",
+          "stringId": "yellow_b2",
+          "zone": "yellow",
+          "bridge": 2,
+          "velocity": 0.85
+        },
+        {
+          "time": 21.4,
+          "duration": 1.08,
+          "note": "La4",
+          "label": "لا (سفید)",
+          "stringId": "white_b3",
+          "zone": "white",
+          "bridge": 3,
+          "velocity": 0.85
+        }
+      ]
+    }
+  ]
+}
