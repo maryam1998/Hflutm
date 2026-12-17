@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'handpics.dart';
+import 'lesson_durations.dart';
 import 'lesson_santur.dart';
 
 /// تصویرهای «مسیر آموزش»: شمارهٔ نکته -> تصویری که زیر آن می‌آید.
@@ -19,6 +20,7 @@ List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == _notes && point == 1) const LessonSantur(),
       if (lesson == _notes && point == 3) const _Figure(_Music(_accidentals, 300), 'علامت‌های تغییردهنده', height: 300),
       if (lesson == _lengths && point == 1) const _Figure(_Music(_values, 340), 'شکل هر نت و تعداد ضرب', height: 340),
+      if (lesson == _lengths && point == 1) const LessonDurations(),
       if (lesson == _lengths && point == 2) const _Figure(_Music(_halves, 440), 'هر ردیف، نصف ردیف بالایی', height: 440),
       if (lesson == _lengths && point == 5) const _Figure(_Music(_dotTie, 300), 'نقطه و خط پیوند', height: 300),
       if (lesson == _lengths && point == 6) const _Figure(_Music(_beams, 300), 'پرچم و بند', height: 300),
