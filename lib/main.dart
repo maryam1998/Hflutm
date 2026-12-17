@@ -1,4 +1,4 @@
-import 'dart:convert' show utf8;
+import 'dart:convert' show jsonDecode, utf8;
 import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
@@ -16,9 +16,14 @@ import 'lesson.dart';
 import 'playalong.dart';
 import 'course.dart';
 import 'game.dart';
+import 'lesson_meter.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'sheet.dart';
 
 part 'studio.dart';
+part 'tools.dart';
 
 
 Future<void> main() async {
@@ -209,13 +214,30 @@ class _HomeState extends State<Home> {
   String? lastXml;
   Str? active;
   int run = 0;
-  int pos = -1;
+  List<(String, List<Ev>)> tracks = [];
+  List<Ev> song = [];
+  final judged = <int>{};
+  int source = -1, idx = 0, score = 0;
+  double at = -2000, speed = 1;
+  bool running = false, sound = true, falling = true;
+  Timer? tick;
+  final recorder = AudioRecorder();
+  bool recording = false;
+  AudioSource? clickSound;
+
+  @override
+  void initState() {
+    super.initState();
+    loadTracks();
+  }
   bool muted = false, loop = false;
   Timer? metro;
 
   @override
   void dispose() {
     metro?.cancel();
+    tick?.cancel();
+    recorder.dispose();
     super.dispose();
   }
 
@@ -238,58 +260,9 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> play() async {
-    final id = ++run;
-    var quarter = 60000 / bpm;
-    var hand = 0, index = 0;
-    Future<void> wait(int ms) => Future.delayed(Duration(milliseconds: ms));
-    bool stopped() => !mounted || id != run;
-    final words = text.text
-        .replaceAllMapped(RegExp(r'\s+([~^+_])'), (m) => m[1]!)
-        .trim()
-        .split(RegExp(r'\s+'));
-    for (final w in words) {
-      if (stopped()) return;
-      if (w.startsWith('=')) {
-        final t = double.tryParse(w.substring(1));
-        if (t != null && t > 0) quarter = 60000 / t;
-        continue;
-      }
-      final parts = w.split(':');
-      final beat = (quarter * (parts.length > 1 ? double.tryParse(parts[1]) ?? 1 : 1)).round();
-      final name = parts[0].replaceAll(RegExp(r'[~^+_]'), '').replaceAll('ِ', '');
-      final n = names.indexOf(name);
-      if (n < 0) {
-        if (name == '-') await wait(beat);
-        continue;
-      }
-      final r = w.contains('+') ? 2 : w.contains('_') ? 0 : 1;
-      final s = strings.firstWhere((s) => s.r == r && s.n == n);
-      setState(() => pos = index++);
-      Future<void> hit(double v) async {
-        show(s, hand++ % 2 == 0 ? '| دست راست' : '| دست چپ');
-        await pluck(s, v);
-      }
-
-      if (w.contains('~')) {
-        for (var t = 0; t < beat && !stopped(); t += 90) {
-          await hit(.6);
-          await wait(90);
-        }
-      } else if (w.contains('^')) {
-        await hit(.4);
-        await wait(70);
-        await hit(.5);
-        await wait(70);
-        await hit(1);
-        await wait(max(0, beat - 140));
-      } else {
-        await hit(1);
-        await wait(beat);
-      }
-    }
-    if (stopped()) return;
-    setState(() => pos = -1);
-    if (loop && index > 0) await play();
+    stop();
+    source = -1;
+    start();
   }
 
   Future<void> fromAudio() async {
@@ -319,7 +292,11 @@ class _HomeState extends State<Home> {
           bpm = double.parse(notes.split(' ').first.substring(1));
         }
       });
-      if (notes.isNotEmpty) editNotes();
+      if (notes.isNotEmpty) {
+        stop();
+        source = -1;
+        editNotes();
+      }
     } catch (e) {
       if (mounted) setState(() => info = 'خطا در خواندن فایل: $e');
     }
@@ -335,7 +312,7 @@ class _HomeState extends State<Home> {
   }
 
   Future<void> fromSheet() async {
-    run++;
+    stop();
     sheetPlayOnSantur = false;
     final notes = await Navigator.push<String>(
         context,
@@ -365,6 +342,8 @@ class _HomeState extends State<Home> {
       bpm = double.parse(notes.split(' ').first.substring(1));
       info = 'نت آماده است';
     });
+    stop();
+    source = -1;
     if (sheetPlayOnSantur) {
       sheetPlayOnSantur = false;
       play();
@@ -382,7 +361,11 @@ class _HomeState extends State<Home> {
             actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('تمام'))],
           ),
         ),
-      );
+      ).then((_) {
+        if (!mounted) return;
+        stop();
+        source = -1;
+      });
 
   @override
   Widget build(BuildContext context) => studio();
