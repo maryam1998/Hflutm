@@ -12,6 +12,8 @@ const _cell = Color(0xFF26222B);
 const _paper = Color(0xFFF4EFE8);
 
 // نت‌ها روی حامل (اندیس دیاتونیک: اکتاو × ۷ + نت، دو = ۰)
+// سکوت: اندیس -۱ (شمارهٔ زیر آن، زیر نت قبلی با رنگ آبی نوشته می‌شود)
+const _r = -1;
 const _e = 30, _f = 31, _g = 32, _a = 33, _b = 34, _c = 35, _d = 36;
 
 /// (نت، کشش به ضرب سیاه، شمارهٔ زیر نت)
@@ -54,13 +56,41 @@ const _groups = <List<_Practice>>[
       [(_e, 4, '۱')],
     ]),
   ],
+  // سخت‌ترین حالت‌ها: سکوت بین نت‌ها، نقطه‌دار، دولاچنگ با سکوت، سنکوپ
+  [
+    _Practice('سکوت بین نت‌ها', [
+      [(_g, 1, '۱'), (_r, 1, '۲'), (_r, 1, '۳'), (_a, .5, '۴'), (_g, .5, 'و')],
+      [(_a, 1, '۱'), (_r, .5, '۲'), (_g, .5, 'و'), (_f, 1, '۳'), (_r, 1, '۴')],
+      [(_e, .5, '۱'), (_r, .5, 'و'), (_f, .5, '۲'), (_g, .5, 'و'), (_a, .5, '۳'), (_r, .5, 'و'), (_g, 1, '۴')],
+      [(_e, 2, '۱'), (_r, 2, '۳')],
+    ]),
+    _Practice('نقطه‌دار: سه‌چهارم + یک‌چهارم', [
+      [(_g, .75, '۱'), (_f, .25, 'آ'), (_e, .75, '۲'), (_f, .25, 'آ'), (_g, .75, '۳'), (_a, .25, 'آ'), (_g, 1, '۴')],
+      [(_a, .75, '۱'), (_g, .25, 'آ'), (_f, .75, '۲'), (_g, .25, 'آ'), (_a, 1.5, '۳'), (_g, .5, 'و')],
+      [(_e, 1.5, '۱'), (_f, .5, 'و'), (_g, .75, '۳'), (_a, .25, 'آ'), (_b, .75, '۴'), (_a, .25, 'آ')],
+      [(_g, 2, '۱'), (_e, 2, '۳')],
+    ]),
+    _Practice('دولاچنگ پشت‌سرهم با سکوت', [
+      [(_e, .25, '۱'), (_f, .25, 'ای'), (_g, .25, 'و'), (_a, .25, 'آ'), (_b, .5, '۲'), (_r, .5, 'و'), (_a, 1, '۳'), (_r, 1, '۴')],
+      [(_g, .25, '۱'), (_r, .25, 'ای'), (_a, .25, 'و'), (_g, .25, 'آ'), (_f, .5, '۲'), (_e, .5, 'و'), (_f, .25, '۳'), (_g, .25, 'ای'), (_a, .25, 'و'), (_r, .25, 'آ'), (_g, 1, '۴')],
+      [(_a, .25, '۱'), (_g, .25, 'ای'), (_f, .25, 'و'), (_e, .25, 'آ'), (_f, .25, '۲'), (_g, .25, 'ای'), (_a, .5, 'و'), (_b, .5, '۳'), (_a, .25, 'و'), (_g, .25, 'آ'), (_f, 1, '۴')],
+      [(_e, 4, '۱')],
+    ]),
+    _Practice('سنکوپ (ضرب‌های جابه‌جا)', [
+      [(_e, .5, '۱'), (_f, 1, 'و'), (_g, .5, 'و'), (_a, 1, '۳'), (_g, 1, '۴')],
+      [(_g, 1, '۱'), (_a, .5, '۲'), (_b, 1, 'و'), (_a, .5, 'و'), (_g, 1, '۴')],
+      [(_e, .5, '۱'), (_f, 1, 'و'), (_g, 1, 'و'), (_a, 1.5, 'و')],
+      [(_e, 4, '۱')],
+    ]),
+  ],
 ];
 
-const _groupNames = ['چنگ', 'دولاچنگ'];
-const _groupInfo = ['نیم‌ضرب', 'یک‌چهارم ضرب'];
+const _groupNames = ['چنگ', 'دولاچنگ', 'حالت‌های سخت'];
+const _groupInfo = ['نیم‌ضرب', 'یک‌چهارم ضرب', 'نقطه‌دار، سکوت، سنکوپ'];
 const _groupHelp = [
   'چنگ نیم‌ضرب است: هر ضرب را دو بخش کن و بگو «۱ و ۲ و ۳ و ۴ و». عدد روی ضرب می‌افتد و «و» وسط دو ضرب.',
   'دولاچنگ یک‌چهارم ضرب است: هر ضرب را چهار بخش کن و بگو «۱ ای و آ ۲ ای و آ ...». عدد روی ضرب می‌افتد. اول آهسته بشمار.',
+  'سخت‌ترین حالت‌ها: سکوت وسط نت‌ها (عدد آبی زیر نت قبلی یعنی نزن ولی بشمار)، سه‌چهارم + یک‌چهارم (فقط ۱ و «آ» نواخته می‌شود)، و سنکوپ (نتی که روی «و» شروع می‌شود و تا ضرب بعد کشیده می‌شود). آهسته شروع کن.',
 ];
 
 String _xml(List<List<_N>> bars) {
@@ -72,6 +102,10 @@ String _xml(List<List<_N>> bars) {
       b.write('<attributes><divisions>4</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>');
     }
     for (final n in bars[i]) {
+      if (n.$1 < 0) {
+        b.write('<note><rest/><duration>${(n.$2 * 4).round()}</duration><voice>1</voice><type>${type(n.$2)}</type></note>');
+        continue;
+      }
       b.write('<note><pitch><step>${'CDEFGAB'[n.$1 % 7]}</step><octave>${n.$1 ~/ 7}</octave></pitch>'
           '<duration>${(n.$2 * 4).round()}</duration><voice>1</voice><type>${type(n.$2)}</type></note>');
     }
@@ -93,7 +127,8 @@ class _LessonCountingState extends State<LessonCounting> {
   int group = 0, ex = 0, run = 0, rev = 0, beat = -1;
   double bpm = 60, s = 10;
   late Score score;
-  Map<SheetNote, String> labels = {};
+  Map<SheetNote, String> labels = {}, restLabels = {};
+  List<(double, double, int)> events = []; // (شروع، کشش، اندیس نت یا -۱ برای سکوت)
   Map<SheetNote, Offset> pos = {};
   SheetNote? now;
   Str? active;
@@ -114,8 +149,24 @@ class _LessonCountingState extends State<LessonCounting> {
   void _load() {
     final p = _groups[group][ex];
     score = parseMusicXml(_xml(p.bars));
-    final flat = [for (final b in p.bars) for (final n in b) n.$3];
+    final flat = <String>[];
+    final rl = <int, String>{};
+    events = [];
+    var at = 0.0;
+    for (final b in p.bars) {
+      for (final n in b) {
+        if (n.$1 < 0) {
+          if (flat.isNotEmpty) rl[flat.length - 1] = '${rl[flat.length - 1] ?? ''} ${n.$3}'.trim();
+          events.add((at, n.$2, -1));
+        } else {
+          events.add((at, n.$2, flat.length));
+          flat.add(n.$3);
+        }
+        at += n.$2;
+      }
+    }
     labels = {for (var i = 0; i < score.notes.length && i < flat.length; i++) score.notes[i]: flat[i]};
+    restLabels = {for (final e in rl.entries) if (e.key < score.notes.length) score.notes[e.key]: e.value};
     pos = {};
     now = null;
     active = null;
@@ -131,7 +182,7 @@ class _LessonCountingState extends State<LessonCounting> {
     setState(() {
       group = g;
       ex = e;
-      bpm = g == 0 ? 60 : 50;
+      bpm = g == 0 ? 60 : g == 1 ? 50 : 45;
       _load();
     });
   }
@@ -151,10 +202,20 @@ class _LessonCountingState extends State<LessonCounting> {
     final ms = 60000 / bpm;
     final sw = Stopwatch()..start();
     setState(() => playing = true);
-    for (final n in score.notes) {
-      final wait = (n.at * ms).round() - sw.elapsedMilliseconds;
+    for (final e in events) {
+      final wait = (e.$1 * ms).round() - sw.elapsedMilliseconds;
       if (wait > 0) await Future.delayed(Duration(milliseconds: wait));
       if (!mounted || my != run) return;
+      if (e.$3 < 0) {
+        // سکوت: نزن، ولی ضرب را نشان بده
+        setState(() {
+          now = null;
+          active = null;
+          beat = (e.$1 % 4).floor();
+        });
+        continue;
+      }
+      final n = score.notes[e.$3];
       final st = _str(n);
       final onBeat = (n.at % 1).abs() < .01;
       pluck(st, onBeat ? 1 : .75, onBeat ? 2 : 1);
@@ -164,7 +225,8 @@ class _LessonCountingState extends State<LessonCounting> {
         beat = (n.at % 4).floor();
       });
     }
-    await Future.delayed(Duration(milliseconds: (score.notes.last.dur * ms).round()));
+    final end = (events.last.$1 + events.last.$2) * ms - sw.elapsedMilliseconds;
+    if (end > 0) await Future.delayed(Duration(milliseconds: end.round()));
     if (mounted && my == run) {
       setState(() {
         now = null;
@@ -198,19 +260,23 @@ class _LessonCountingState extends State<LessonCounting> {
       final isBeat = '۱۲۳۴'.contains(t);
       final on = now == n;
       out.add(Positioned(
-        left: p.dx - 20,
+        left: p.dx - 30,
         top: top + 4 * s + 3.2 * s,
-        width: 40,
+        width: 60,
         child: Center(
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
             decoration: BoxDecoration(color: on ? _gold : Colors.transparent, borderRadius: BorderRadius.circular(8)),
-            child: Text(t,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(t,
                 style: TextStyle(
                     fontSize: (s * (isBeat ? 1.9 : 1.5)).clamp(12.0, 22.0),
                     height: 1.1,
                     fontWeight: isBeat ? FontWeight.w900 : FontWeight.w600,
                     color: on ? Colors.black : (isBeat ? const Color(0xFF8A3B00) : Colors.black54))),
+              if (restLabels[n] != null)
+                Text('(${restLabels[n]})', style: TextStyle(fontSize: (s * 1.4).clamp(11.0, 18.0), height: 1.1, fontWeight: FontWeight.w700, color: const Color(0xFF0277BD))),
+            ]),
           ),
         ),
       ));
@@ -230,7 +296,7 @@ class _LessonCountingState extends State<LessonCounting> {
           const Text('بشمار و بنواز: چنگ و دولاچنگ', style: TextStyle(color: _gold, fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 8),
           Row(children: [
-            for (var g = 0; g < 2; g++)
+            for (var g = 0; g < _groups.length; g++)
               Expanded(
                 child: GestureDetector(
                   onTap: () => pick(g, 0),
@@ -243,7 +309,7 @@ class _LessonCountingState extends State<LessonCounting> {
                       border: Border.all(color: group == g ? _gold : Colors.white24, width: 2),
                     ),
                     child: Column(children: [
-                      Text(_groupNames[g], style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: group == g ? _gold : Colors.white)),
+                      Text(_groupNames[g], style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: group == g ? _gold : Colors.white)),
                       Text(_groupInfo[g], style: const TextStyle(fontSize: 11, color: Colors.white60)),
                     ]),
                   ),
