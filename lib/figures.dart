@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'handpics.dart';
 import 'lesson_durations.dart';
+import 'lesson_counting.dart';
 import 'lesson_meter.dart';
 import 'lesson_santur.dart';
 import 'lesson_tones.dart';
@@ -27,6 +28,7 @@ List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == _lengths && point == 2) const _Figure(_Music(_halves, 440), 'هر ردیف، نصف ردیف بالایی', height: 440),
       if (lesson == _lengths && point == 5) const _Figure(_Music(_dotTie, 300), 'نقطه و خط پیوند', height: 300),
       if (lesson == _lengths && point == 6) const _Figure(_Music(_beams, 300), 'پرچم و بند', height: 300),
+      if (lesson == _lengths && point == 6) const LessonCounting(),
       if (lesson == _rests && point == 0) const _Figure(_Music(_restValues, 340), 'شکل هر سکوت و تعداد ضرب', height: 340),
       if (lesson == _rests && point == 0) const LessonRests(),
       if (lesson == _rests && point == 1) const _Figure(_Music(_restPlace, 300), 'جای سکوت گرد و سفید', height: 300),
