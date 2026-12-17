@@ -1,5 +1,7 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 // ---------------------------------------------------------------------------
 // آموزش تکنیک‌های سنتور: هر تکنیک یک درس مستقل با توضیح، تصویر، انیمیشن،
@@ -496,6 +498,36 @@ final _techs = _build();
 // نقاش نمای بالا: دو دست، سیم‌ها، خرک‌ها و نشانه‌های مخصوص هر تکنیک
 // ---------------------------------------------------------------------------
 
+/// عکس واقعی دست‌ها (assets/media/hand_r.png و hand_l.png).
+/// اگر بارگذاری نشد، همان دست‌های نقاشی‌شده نمایش داده می‌شوند.
+class _HandPics {
+  static ui.Image? right, left;
+  static Future<void>? _loading;
+
+  // نقطهٔ نوک مضراب و مرکز انتهای ساعد در خود عکس (پیکسل)
+  static const rightTip = Offset(10, 0), rightEnd = Offset(134.5, 325);
+  static const leftTip = Offset(163, 0), leftEnd = Offset(38.5, 325);
+
+  static Future<void> load() => _loading ??= _go();
+
+  static Future<ui.Image> _decode(String path) async {
+    final data = await rootBundle.load(path);
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    return (await codec.getNextFrame()).image;
+  }
+
+  static Future<void> _go() async {
+    try {
+      final r = await _decode('assets/media/hand_r.png');
+      final l = await _decode('assets/media/hand_l.png');
+      right = r;
+      left = l;
+    } catch (_) {
+      _loading = null;
+    }
+  }
+}
+
 class _HS {
   _HS(this.from, this.pos, this.h, this.p, this.v);
   final Offset from, pos;
@@ -503,10 +535,11 @@ class _HS {
 }
 
 class TechPainter extends CustomPainter {
-  TechPainter({required this.anim, required this.tech, required this.bpm}) : super(repaint: anim);
+  TechPainter({required this.anim, required this.tech, required this.bpm, this.photos = false}) : super(repaint: anim);
   final Animation<double> anim;
   final Tech tech;
   final double bpm;
+  final bool photos;
 
   static const _zx = [370.0, 290.0, 150.0];
   static Offset _at(TEv h) => Offset(_zx[h.r], 34.0 + (8 - h.i) * 19);
@@ -545,7 +578,63 @@ class TechPainter extends CustomPainter {
     return _HS(a, _lerp(a, b, e), _bounce(p) * (.3 + .7 * v) * ts, p, prev.v);
   }
 
+  /// دست واقعی: عکس دست حول نوک مضراب می‌چرخد تا ساعد به سمت آرنج بماند،
+  /// با بلند شدن دست کمی بزرگ‌تر می‌شود و سایهٔ آن از زیر دورتر می‌افتد.
+  void _handPhoto(Canvas c, int hand, _HS s, ui.Image img) {
+    final col = hand == 0 ? _rc : _lc;
+    final tipN = hand == 0 ? _HandPics.rightTip : _HandPics.leftTip;
+    final endN = hand == 0 ? _HandPics.rightEnd : _HandPics.leftEnd;
+    final tip = s.pos;
+    final elbow = hand == 0 ? const Offset(470, 430) : const Offset(130, 430);
+    final k = 0.8 * (1 + s.h * .10);
+    final nat = atan2(endN.dy - tipN.dy, endN.dx - tipN.dx);
+    final want = atan2(elbow.dy - tip.dy, elbow.dx - tip.dx);
+    var diff = want - nat;
+    while (diff > pi) {
+      diff -= 2 * pi;
+    }
+    while (diff < -pi) {
+      diff += 2 * pi;
+    }
+    final rot = diff * .55 + (hand == 0 ? 1 : -1) * s.h * .06;
+
+    void paintHand(Paint paint) {
+      c.save();
+      c.translate(tip.dx, tip.dy);
+      c.rotate(rot);
+      c.scale(k);
+      c.translate(-tipN.dx, -tipN.dy);
+      c.drawImage(img, Offset.zero, paint);
+      c.restore();
+    }
+
+    // سایه
+    c.save();
+    c.translate(6 + 22 * s.h, 8 + 26 * s.h);
+    paintHand(Paint()
+      ..filterQuality = FilterQuality.high
+      ..colorFilter = const ColorFilter.mode(Color(0x55000000), BlendMode.srcIn)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2 + 5 * s.h));
+    c.restore();
+    paintHand(Paint()..filterQuality = FilterQuality.high);
+
+    // آستین از انتهای ساعد تا آرنج
+    final v = endN - tipN;
+    final cs = cos(rot), sn = sin(rot);
+    final end = tip + Offset(v.dx * cs - v.dy * sn, v.dx * sn + v.dy * cs) * k;
+    final back = _unit(elbow - end);
+    _limb(c, end - back * 16, elbow, 66 * k / .8, 58 * k / .8, Color.lerp(_sleeve, col, .55)!);
+
+    c.drawCircle(tip, 4 + s.h * 3, _fill(col));
+    c.drawCircle(tip, 4 + s.h * 3, _stroke(Colors.white, 1.5));
+  }
+
   void _hand(Canvas c, int hand, _HS s) {
+    final pr = _HandPics.right, pl = _HandPics.left;
+    if (pr != null && pl != null) {
+      _handPhoto(c, hand, s, hand == 0 ? pr : pl);
+      return;
+    }
     final col = hand == 0 ? _rc : _lc;
     c.save();
     var tip = s.pos;
@@ -678,7 +767,7 @@ class TechPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(TechPainter old) => old.tech != tech || old.bpm != bpm;
+  bool shouldRepaint(TechPainter old) => old.tech != tech || old.bpm != bpm || old.photos != photos;
 }
 
 /// خط زمانی با نشانه‌های هر تکنیک
@@ -760,11 +849,16 @@ class _TechniquePageState extends State<TechniquePage> with SingleTickerProvider
   String fb = '';
   Color fbCol = Colors.white70;
 
+  bool handsReady = false;
+
   Tech get _t => _techs[idx];
 
   @override
   void initState() {
     super.initState();
+    _HandPics.load().then((_) {
+      if (mounted) setState(() => handsReady = _HandPics.right != null && _HandPics.left != null);
+    });
     bpm = _t.bpm;
     ctl = AnimationController(vsync: this, duration: const Duration(seconds: 3))
       ..addListener(_tick)
@@ -1108,7 +1202,7 @@ class _TechniquePageState extends State<TechniquePage> with SingleTickerProvider
                               borderRadius: BorderRadius.circular(10),
                               child: AspectRatio(
                                 aspectRatio: 600 / 360,
-                                child: CustomPaint(painter: TechPainter(anim: ctl, tech: _t, bpm: bpm)),
+                                child: CustomPaint(painter: TechPainter(anim: ctl, tech: _t, bpm: bpm, photos: handsReady)),
                               ),
                             ),
                           ),

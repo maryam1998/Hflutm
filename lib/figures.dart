@@ -9,7 +9,7 @@ const _compound = 'میزان مرکب: ۶/۸، ۱۲/۸ و ۵/۸';
 const _rhythm = 'ریتم حرفه‌ای: سه‌گانه، سنکوپ و پیش‌ضرب';
 
 List<Widget> lessonFigures(String lesson, int point) => [
-      if (lesson == 'نشستن و قرارگیری بدن' && point == 1) const _Figure(_Music(_posture, 440), 'نشستن درست (از پهلو)', height: 440),
+      if (lesson == 'نشستن و قرارگیری بدن' && point == 1) const _PhotoFigure('assets/media/posture.png', 'نشستن درست (از پهلو)'),
       if (lesson == 'گرفتن مضراب' && point == 0) const _Figure(_Music(_grip, 360), 'طرح ساده از گرفتن مضراب', height: 360),
       if (lesson == 'حرکت صحیح مچ و دست' && point == 1) const _Figure(_Music(_wrist, 360), 'حرکت از مچ، ساعد ثابت', height: 360),
       if (lesson == 'ضربه‌های راست و چپ' && point == 1) const _Figure(_Music(_hands, 320), 'یکی‌درمیان', height: 320),
@@ -34,6 +34,38 @@ List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == 'آشنایی با سنتور و اجزای آن' && point == 1) const _Figure(_Santur(false), 'اجزای سنتور'),
       if (lesson == 'آشنایی با سنتور و اجزای آن' && point == 2) const _Figure(_Santur(true), 'سه ناحیهٔ صدا و جای ضربه'),
     ];
+
+/// عکس واقعی (مثل نشستن درست) روی زمینهٔ روشن؛ لمس = بزرگ‌نمایی
+class _PhotoFigure extends StatelessWidget {
+  const _PhotoFigure(this.asset, this.caption);
+  final String asset, caption;
+
+  Widget get picture => Container(
+        decoration: BoxDecoration(color: const Color(0xFFF4EFE8), borderRadius: BorderRadius.circular(12)),
+        padding: const EdgeInsets.all(8),
+        child: Image.asset(asset,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) =>
+                Text('جای عکس: $asset', style: const TextStyle(color: Colors.black54))),
+      );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: GestureDetector(
+          onTap: () => showDialog(
+              context: context,
+              builder: (_) => Dialog(
+                  backgroundColor: const Color(0xFF1D1924),
+                  insetPadding: const EdgeInsets.all(8),
+                  child: InteractiveViewer(maxScale: 4, child: picture))),
+          child: Column(children: [
+            ConstrainedBox(constraints: const BoxConstraints(maxHeight: 440), child: picture),
+            Text('$caption (برای بزرگ شدن لمس کن)', style: const TextStyle(fontSize: 12, color: Colors.white54)),
+          ]),
+        ),
+      );
+}
 
 class _Figure extends StatelessWidget {
   const _Figure(this.painter, this.caption, {this.height = 560});
