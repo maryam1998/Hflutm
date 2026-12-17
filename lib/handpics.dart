@@ -95,16 +95,16 @@ class RealHands {
   }
 
   // ---------------------------------------------------------------------
-  // نمای کنار: نقاط روی side_arm.png / side_hand.png (هر دو ۲۷۶×۱۸۰ و هم‌اندازه)
+  // نمای کنار: نقاط روی side_arm.png / side_hand.png (هر دو ۳۸۳×۱۶۵ و هم‌اندازه)
   // ---------------------------------------------------------------------
-  static const sidePivot = Offset(102, 88); // مچ (محور چرخش)
-  static const sideTip = Offset(254, 150); // سر مضراب
-  static const sideTop = Offset(207, 68); // بالای مضراب (حلقه)
-  static const sideGrip = Offset(212, 100); // جای انگشت‌ها روی مضراب
-  static const sideArmEnd = Offset(14, 62); // انتهای ساعد (سمت آرنج)
-  static const sideArmMid = Offset(55, 72); // وسط ساعد
-  static const sideCuff = Offset(34, 66); // جای سر آستین
-  static const sideMallet = 1.0508; // زاویهٔ مضراب با افق در عکس (رادیان)
+  static const sidePivot = Offset(226, 58); // مچ (محور چرخش)
+  static const sideTip = Offset(371, 156); // سر مضراب
+  static const sideTop = Offset(301, 24); // بالای مضراب (حلقه)
+  static const sideGrip = Offset(312, 54); // جای انگشت‌ها روی مضراب
+  static const sideArmEnd = Offset(0, 51); // انتهای ساعد (سمت آرنج)
+  static const sideArmMid = Offset(120, 66); // وسط ساعد
+  static const sideCuff = Offset(33, 60); // جای سر آستین
+  static const sideMallet = 1.11; // زاویهٔ مضراب با افق در عکس (رادیان)
 
   /// نقطهٔ [n] از عکس نمای کنار روی بوم، وقتی مچ روی [wrist] و تکه به اندازهٔ [rot] چرخیده است
   static Offset sideAt(Offset wrist, double rot, double k, Offset n) => wrist + _rot(n - sidePivot, rot) * k;
