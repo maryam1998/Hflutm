@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'handpics.dart';
+import 'lesson_santur.dart';
 
 /// تصویرهای «مسیر آموزش»: شمارهٔ نکته -> تصویری که زیر آن می‌آید.
 const _notes = 'نت‌خوانی: نام نت‌ها و علامت‌ها';
@@ -15,6 +16,7 @@ List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == 'حرکت صحیح مچ و دست' && point == 1) _Figure(_WristPhoto(), 'حرکت از مچ، ساعد ثابت', height: 360),
       if (lesson == 'ضربه‌های راست و چپ' && point == 1) const _Figure(_Music(_hands, 320), 'یکی‌درمیان', height: 320),
       if (lesson == _notes && point == 1) const _Figure(_Music(_scale, 380), 'نت‌ها روی حامل (از چپ به راست بخوان)', height: 380),
+      if (lesson == _notes && point == 1) const LessonSantur(),
       if (lesson == _notes && point == 3) const _Figure(_Music(_accidentals, 300), 'علامت‌های تغییردهنده', height: 300),
       if (lesson == _lengths && point == 1) const _Figure(_Music(_values, 340), 'شکل هر نت و تعداد ضرب', height: 340),
       if (lesson == _lengths && point == 2) const _Figure(_Music(_halves, 440), 'هر ردیف، نصف ردیف بالایی', height: 440),
