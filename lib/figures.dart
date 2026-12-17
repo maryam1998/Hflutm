@@ -10,7 +10,7 @@ const _rhythm = 'ریتم حرفه‌ای: سه‌گانه، سنکوپ و پی�
 
 List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == 'نشستن و قرارگیری بدن' && point == 1) const _PhotoFigure('assets/media/posture.png', 'نشستن درست (از پهلو)'),
-      if (lesson == 'گرفتن مضراب' && point == 0) const _Figure(_Music(_grip, 360), 'طرح ساده از گرفتن مضراب', height: 360),
+      if (lesson == 'گرفتن مضراب' && point == 0) const _PhotoFigure('assets/media/grip_real.png', 'گرفتن مضراب'),
       if (lesson == 'حرکت صحیح مچ و دست' && point == 1) const _Figure(_Music(_wrist, 360), 'حرکت از مچ، ساعد ثابت', height: 360),
       if (lesson == 'ضربه‌های راست و چپ' && point == 1) const _Figure(_Music(_hands, 320), 'یکی‌درمیان', height: 320),
       if (lesson == _notes && point == 1) const _Figure(_Music(_scale, 380), 'نت‌ها روی حامل (از چپ به راست بخوان)', height: 380),
