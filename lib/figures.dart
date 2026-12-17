@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'handpics.dart';
 import 'lesson_durations.dart';
+import 'lesson_meter.dart';
 import 'lesson_santur.dart';
 
 /// تصویرهای «مسیر آموزش»: شمارهٔ نکته -> تصویری که زیر آن می‌آید.
@@ -25,10 +26,12 @@ List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == _lengths && point == 5) const _Figure(_Music(_dotTie, 300), 'نقطه و خط پیوند', height: 300),
       if (lesson == _lengths && point == 6) const _Figure(_Music(_beams, 300), 'پرچم و بند', height: 300),
       if (lesson == _rests && point == 0) const _Figure(_Music(_restValues, 340), 'شکل هر سکوت و تعداد ضرب', height: 340),
+      if (lesson == _rests && point == 0) const LessonRests(),
       if (lesson == _rests && point == 1) const _Figure(_Music(_restPlace, 300), 'جای سکوت گرد و سفید', height: 300),
       if (lesson == _meter && point == 0) const _Figure(_Music(_bars, 320), 'خط میزان', height: 320),
       if (lesson == _meter && point == 1) const _Figure(_Music(_signature, 300), 'معنی کسر میزان', height: 300),
       if (lesson == _meter && point == 3) const _Figure(_Music(_strength, 320), 'قدرت ضرب‌ها در ۴/۴', height: 320),
+      if (lesson == _meter && point == 3) const LessonMeter(),
       if (lesson == _compound && point == 1) const _Figure(_Music(_sixEight, 300), '۶/۸: دو گروه سه‌تایی', height: 300),
       if (lesson == _compound && point == 3) const _Figure(_Music(_compare, 440), 'تفاوت ۳/۴ و ۶/۸', height: 440),
       if (lesson == _compound && point == 5) const _Figure(_Music(_fiveEight, 300), '۵/۸ به شکل ۲+۳', height: 300),
