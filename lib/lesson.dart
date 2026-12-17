@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'handpics.dart';
 import 'techniques.dart';
 
 // ---------------------------------------------------------------------------
@@ -191,7 +192,9 @@ class HandPainter extends CustomPainter {
       this.pivot = false,
       this.wristMark = false,
       this.amp = 1})
-      : super(repaint: anim);
+      : super(repaint: Listenable.merge([anim, RealHands.ready])) {
+    RealHands.load();
+  }
 
   final Animation<double> anim;
   final int view; // 0 بالا، 1 روبه‌رو، 2 کنار
@@ -269,6 +272,12 @@ class HandPainter extends CustomPainter {
     final p = spin(hit - d0 * (len * .68));
     final e = w + Offset(-175, bad1 ? 46 : -8);
 
+    // دست واقعی (عکس)؛ اگر بارگذاری نشد همان نقاشی پایین کشیده می‌شود
+    if (RealHands.hasSide) {
+      _sidePhoto(c, bad1: bad1, tight: tight, flat: flat, a: a, h0: h0);
+      return;
+    }
+
     // ساعد
     final fa = _unit(w - e);
     _limb(c, e, w, 44, 28, _skin);
@@ -332,6 +341,10 @@ class HandPainter extends CustomPainter {
     }
     final bad1 = mode == 1, tight = mode == 2, flat = mode == 3;
     final th = (flat ? 40 : 82) * pi / 180;
+    if (RealHands.hasTop) {
+      _topPhoto(c, bad1: bad1, tight: tight, flat: flat, th: th);
+      return;
+    }
     final tip = const Offset(300, 72);
     final d = Offset(cos(th), -sin(th));
     const len = 118.0;
@@ -406,6 +419,11 @@ class HandPainter extends CustomPainter {
     final wr = rest + (bad1 ? const Offset(-34, -62) : const Offset(0, -62));
     final e = bad1 ? wr + const Offset(120, -70) : wr + const Offset(12, -110);
 
+    if (RealHands.hasTop) {
+      _frontPhoto(c, bad1: bad1, tight: tight, flat: flat, ph: ph, tip: tip);
+      return;
+    }
+
     _limb(c, e, wr, 56, 34, _skin);
     _limb(c, e, e + _unit(wr - e) * 60, 66, 60, _sleeve);
     _limb(c, wr, q, 34, 48, _skin);
@@ -439,6 +457,124 @@ class HandPainter extends CustomPainter {
     _tag(c, tight ? 'مشت محکم' : 'شست', p + const Offset(-13, -2), p + const Offset(-110, 22), tight ? _bad : _ok);
     _tag(c, 'اشاره', p + const Offset(17, -12), p + const Offset(100, -8), tight ? _bad : _ok);
     _tag(c, flat ? 'مضراب کج' : 'مضراب تقریباً عمود', _lerp(g, tip, .85), _lerp(g, tip, .85) + const Offset(-120, 40), flat ? _bad : _ok);
+  }
+
+  // ===== دست واقعی (عکس) =====
+
+  /// نمای کنار: ساعد ثابت و کف‌دست حول مچ می‌چرخد
+  void _sidePhoto(Canvas c,
+      {required bool bad1, required bool tight, required bool flat, required double a, required double h0}) {
+    const sx = 380.0, sy = 262.0, k = 1.15;
+    const hit = Offset(sx, sy - 3);
+    final base = a - RealHands.sideMallet;
+    final reach = (RealHands.sideTip - RealHands.sidePivot).distance * k;
+    final turn = -h0 / reach * _lift;
+    // جای مچ: طوری که نوک مضراب در لحظهٔ برخورد روی سیم باشد
+    final w = hit - _rot(RealHands.sideTip - RealHands.sidePivot, base) * k;
+    final handRot = base + turn;
+    final armRot = bad1 ? -.5 : -.12;
+    RealHands.paintSide(c, wrist: w, armRot: armRot, handRot: handRot, k: k);
+    Offset onHand(Offset n) => RealHands.sideAt(w, handRot, k, n);
+    Offset onArm(Offset n) => RealHands.sideAt(w, armRot, k, n);
+    final tip = onHand(RealHands.sideTip);
+    final g = onHand(RealHands.sideTop);
+    final p = onHand(RealHands.sideGrip);
+    // آستین از سر ساعد تا آرنج
+    final cuff = onArm(RealHands.sideCuff);
+    final ad = _unit(cuff - w);
+    _limb(c, cuff + ad * 220, cuff, 120, 138, _sleeve);
+    if (tight) {
+      c.drawCircle(p, 30, _stroke(_bad, 3));
+      for (var k2 = 0; k2 < 8; k2++) {
+        final an = k2 * pi / 4;
+        c.drawLine(p + Offset(cos(an), sin(an)) * 36, p + Offset(cos(an), sin(an)) * 44, _stroke(_bad, 2));
+      }
+    }
+    // زاویه
+    const tipRef = Offset(sx, sy - 3);
+    _dashed(c, tip, tip + const Offset(-110, 0), Colors.white54);
+    c.drawArc(Rect.fromCircle(center: tip, radius: 46), -pi, a, false, _stroke(_gold, 3));
+    final mid = -pi + a / 2;
+    _text(c, '${_fa((a * 180 / pi).round())}°', tip + Offset(cos(mid), sin(mid)) * 70, 17, _gold, bold: true);
+    if (_lift < .06) _burst(c, tip);
+    if (!notes) return;
+    final armCol = bad1 ? _bad : _ok;
+    final armAt = onArm(RealHands.sideArmMid);
+    _tag(c, 'ساعد', armAt, armAt + const Offset(0, -62), _ok);
+    _tag(c, bad1 ? 'مچ بالا و سفت' : 'مچ شل و هم‌راستا', w, w + const Offset(-10, -100), armCol);
+    _tag(c, tight ? 'مشت محکم' : 'انگشتان نرم', p + const Offset(-6, 6), p + const Offset(-6, 70), tight ? _bad : _ok);
+    _tag(c, 'مضراب', _lerp(g, tip, .78), _lerp(g, tip, .78) + const Offset(112, -26), flat ? _bad : _ok);
+    _tag(c, 'سیم و خرک', tipRef + const Offset(0, 14), const Offset(sx + 104, 322), Colors.white70);
+    _text(c, 'زاویه با سطح سنتور', tip + const Offset(-80, 26), 12, Colors.white70);
+    if (wristMark) {
+      final dg = (atan2((p - w).dy, (p - w).dx) - atan2((w - cuff).dy, (w - cuff).dx)) * 180 / pi;
+      _text(c, 'زاویه مچ: ${_fa(dg.abs().round())}° ${dg < 0 ? 'رو به بالا' : 'رو به پایین'}', const Offset(450, 32), 15, _gold,
+          bold: true);
+    }
+  }
+
+  /// نمای بالا با عکس دست راست
+  void _topPhoto(Canvas c, {required bool bad1, required bool tight, required bool flat, required double th}) {
+    const tip = Offset(300, 72), k = .75;
+    final m = RealHands.paintTop(c, leftHand: false, tip: tip, rot: 82 * pi / 180 - th, k: k);
+    final end = m(RealHands.topEnd);
+    final p = m(RealHands.topGrip), w = m(RealHands.topWrist), fore = m(RealHands.topFore);
+    final dir0 = _unit(end - fore);
+    final fd = bad1 ? _rot(dir0, .5) : dir0;
+    _limb(c, end - dir0 * 14, end + fd * 220, 62, 54, _sleeve);
+    if (tight) {
+      c.drawCircle(p, 25, _stroke(_bad, 3));
+      for (var k2 = 0; k2 < 8; k2++) {
+        final an = k2 * pi / 4;
+        c.drawLine(p + Offset(cos(an), sin(an)) * 31, p + Offset(cos(an), sin(an)) * 39, _stroke(_bad, 2));
+      }
+    }
+    // زاویه
+    _dashed(c, tip, tip + const Offset(-120, 0), Colors.white70);
+    c.drawArc(Rect.fromCircle(center: tip, radius: 46), pi - th, th, false, _stroke(_gold, 3));
+    final mid = pi - th / 2;
+    _text(c, '${_fa((th * 180 / pi).round())}°', tip + Offset(cos(mid), sin(mid)) * 70, 17, _gold, bold: true);
+    if (_lift < .06) _burst(c, tip);
+    if (!notes) return;
+    final armCol = bad1 ? _bad : _ok;
+    _tag(c, 'ساعد', fore, fore + const Offset(-90, 8), _ok);
+    _tag(c, bad1 ? 'مچ کج و سفت' : 'مچ در امتداد ساعد', w, w + const Offset(-110, -26), armCol);
+    _tag(c, tight ? 'مشت محکم' : 'شست و اشاره', p, p + const Offset(-100, -12), tight ? _bad : _ok);
+    _tag(c, 'مضراب', _lerp(p, tip, .85), _lerp(p, tip, .85) + const Offset(110, 20), flat ? _bad : _ok);
+    _tag(c, 'سیم‌ها', const Offset(520, 129), const Offset(520, 232), Colors.white70);
+  }
+
+  /// نمای روبه‌رو با عکس دست چپ (مضراب رو به پایین، ساعد از بالا)
+  void _frontPhoto(Canvas c,
+      {required bool bad1, required bool tight, required bool flat, required double ph, required Offset tip}) {
+    const k = .8;
+    final rot = -pi / 2 - ph - (pi - RealHands.topMallet);
+    final m = RealHands.paintTop(c, leftHand: true, tip: tip, rot: rot, k: k, shadow: false);
+    final end = m(RealHands.topEnd);
+    final p = m(RealHands.topGrip), wr = m(RealHands.topWrist), fore = m(RealHands.topFore), thumb = m(RealHands.topThumb);
+    final dir0 = _unit(end - fore);
+    final fd = bad1 ? _rot(dir0, -.55) : dir0;
+    _limb(c, end - dir0 * 14, end + fd * 240, 66, 58, _sleeve);
+    if (tight) {
+      c.drawCircle(p, 30, _stroke(_bad, 3));
+      for (var k2 = 0; k2 < 8; k2++) {
+        final an = k2 * pi / 4;
+        c.drawLine(p + Offset(cos(an), sin(an)) * 36, p + Offset(cos(an), sin(an)) * 44, _stroke(_bad, 2));
+      }
+    }
+    // زاویه نسبت به خط عمود
+    _dashed(c, tip, tip + const Offset(0, -130), Colors.white54);
+    const base = -pi / 2;
+    c.drawArc(Rect.fromCircle(center: tip, radius: 54), base - ph, ph, false, _stroke(_gold, 3));
+    _text(c, '${_fa((ph * 180 / pi).round())}°', tip + Offset(-sin(ph / 2) * 82 - 4, -cos(ph / 2) * 82), 16, _gold, bold: true);
+    if (_lift < .06) _burst(c, tip);
+    if (!notes) return;
+    final armCol = bad1 ? _bad : _ok;
+    _tag(c, bad1 ? 'آرنج باز، مچ خم' : 'ساعد', fore, fore + const Offset(-110, 10), armCol);
+    _tag(c, bad1 ? 'مچ سفت' : 'مچ شل', wr, wr + const Offset(104, 30), armCol);
+    _tag(c, tight ? 'مشت محکم' : 'شست', thumb, thumb + const Offset(-110, 22), tight ? _bad : _ok);
+    _tag(c, 'اشاره', p, p + const Offset(100, -8), tight ? _bad : _ok);
+    _tag(c, flat ? 'مضراب کج' : 'مضراب تقریباً عمود', _lerp(p, tip, .75), _lerp(p, tip, .75) + const Offset(-120, 40), flat ? _bad : _ok);
   }
 
   @override
@@ -923,7 +1059,9 @@ class _HS {
 /// نمای بالا با هر دو دست؛ مضراب بین سیم‌ها و خرک‌ها جابه‌جا می‌شود
 class TwoHandPainter extends CustomPainter {
   TwoHandPainter({required this.anim, required this.pat, required this.intensity, required this.bpm})
-      : super(repaint: anim);
+      : super(repaint: Listenable.merge([anim, RealHands.ready])) {
+    RealHands.load();
+  }
 
   final Animation<double> anim;
   final _Pattern pat;
@@ -966,7 +1104,39 @@ class TwoHandPainter extends CustomPainter {
     return _HS(a, _lerp(a, b, e), _bounce(p) * amp, p, prev.v);
   }
 
+  /// دست واقعی: عکس دست حول نوک مضراب می‌چرخد تا ساعد به سمت آرنج بماند
+  void _handPhoto(Canvas c, int hand, _HS s) {
+    final left = hand == 1;
+    final col = left ? _lc : _rc;
+    final tipN = RealHands.topAt(left, RealHands.topTip);
+    final endN = RealHands.topAt(left, RealHands.topEnd);
+    final tip = s.pos;
+    final elbow = left ? const Offset(130, 430) : const Offset(470, 430);
+    final k = 0.8 * (1 + s.h * .10);
+    final nat = atan2(endN.dy - tipN.dy, endN.dx - tipN.dx);
+    final want = atan2(elbow.dy - tip.dy, elbow.dx - tip.dx);
+    var diff = want - nat;
+    while (diff > pi) {
+      diff -= 2 * pi;
+    }
+    while (diff < -pi) {
+      diff += 2 * pi;
+    }
+    final rot = diff * .55 + (left ? -1 : 1) * s.h * .06;
+    final m = RealHands.paintTop(c, leftHand: left, tip: tip, rot: rot, k: k, lift: s.h);
+    // آستین از انتهای ساعد تا آرنج
+    final end = m(RealHands.topEnd);
+    final back = _unit(elbow - end);
+    _limb(c, end - back * 16, elbow, 66 * k / .8, 58 * k / .8, Color.lerp(_sleeve, col, .55)!);
+    c.drawCircle(tip, 4 + s.h * 3, _fill(col));
+    c.drawCircle(tip, 4 + s.h * 3, _stroke(Colors.white, 1.5));
+  }
+
   void _hand(Canvas c, int hand, _HS s) {
+    if (RealHands.hasTop) {
+      _handPhoto(c, hand, s);
+      return;
+    }
     final col = hand == 0 ? _rc : _lc;
     c.save();
     var tip = s.pos;
