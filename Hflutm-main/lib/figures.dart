@@ -9,7 +9,7 @@ const _meter = 'میزان و ضرب (۲/۴، ۳/۴، ۴/۴)';
 const _compound = 'میزان مرکب: ۶/۸، ۱۲/۸ و ۵/۸';
 const _rhythm = 'ریتم حرفه‌ای: سه‌گانه، سنکوپ و پیش‌ضرب';
 
-List<Widget> lessonFigures(String lesson, int point) => [
+List<Widget> lessonFigures(String lesson, int point, [void Function(int row, int note, [double volume])? onPluck]) => [
       if (lesson == 'نشستن و قرارگیری بدن' && point == 1) const _PhotoFigure('assets/media/posture.png', 'نشستن درست (از پهلو)'),
       if (lesson == 'گرفتن مضراب' && point == 0) const _Figure(_Music(_grip, 360), 'طرح ساده از گرفتن مضراب', height: 360),
       if (lesson == 'حرکت صحیح مچ و دست' && point == 1) const _Figure(_Music(_wrist, 360), 'حرکت از مچ، ساعد ثابت', height: 360),
@@ -21,7 +21,7 @@ List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == _lengths && point == 5) const _Figure(_Music(_dotTie, 300), 'نقطه و خط پیوند', height: 300),
       if (lesson == _lengths && point == 6) const _Figure(_Music(_beams, 300), 'پرچم و بند', height: 300),
       if (lesson == _rests && point == 0) const _Figure(_Music(_restValues, 340), 'شکل هر سکوت و تعداد ضرب', height: 340),
-      if (lesson == _rests && point == 3) const RestLab(),
+      if (lesson == _rests && point == 3) RestLab(onPluck: onPluck),
       if (lesson == _rests && point == 1) const _Figure(_Music(_restPlace, 300), 'جای سکوت گرد و سفید', height: 300),
       if (lesson == _meter && point == 0) const _Figure(_Music(_bars, 320), 'خط میزان', height: 320),
       if (lesson == _meter && point == 1) const _Figure(_Music(_signature, 300), 'معنی کسر میزان', height: 300),
