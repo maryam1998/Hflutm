@@ -9,6 +9,7 @@ import 'techniques.dart';
 import 'playalong.dart';
 import 'handcam.dart';
 import 'figures.dart';
+import 'meter_songs.dart';
 
 class Stage {
   const Stage(this.title, this.points, {this.links = const [], this.drills = const {}});
@@ -246,6 +247,11 @@ class _CourseState extends State<CoursePage> {
           Expanded(
             child: ListView(padding: const EdgeInsets.all(16), children: [
               Text(s.title, style: const TextStyle(fontSize: 22, color: Color(0xFFFFBE33))),
+              if (s.title.contains('میزان'))
+                MeterSongs(
+                    key: ValueKey(s.title),
+                    compound: s.title.contains('مرکب'),
+                    onPluck: widget.onPluck),
               for (final f in photos[at] ?? [])
                 Image.asset(f,
                     height: 360,
