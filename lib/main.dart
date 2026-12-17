@@ -1,4 +1,5 @@
 import 'dart:convert' show utf8;
+import 'dart:async';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:io';
@@ -16,6 +17,9 @@ import 'playalong.dart';
 import 'course.dart';
 import 'game.dart';
 import 'sheet.dart';
+
+part 'studio.dart';
+
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -205,6 +209,15 @@ class _HomeState extends State<Home> {
   String? lastXml;
   Str? active;
   int run = 0;
+  int pos = -1;
+  bool muted = false, loop = false;
+  Timer? metro;
+
+  @override
+  void dispose() {
+    metro?.cancel();
+    super.dispose();
+  }
 
   void show(Str s, [String hand = '']) => setState(() {
         active = s;
@@ -227,7 +240,7 @@ class _HomeState extends State<Home> {
   Future<void> play() async {
     final id = ++run;
     var quarter = 60000 / bpm;
-    var hand = 0;
+    var hand = 0, index = 0;
     Future<void> wait(int ms) => Future.delayed(Duration(milliseconds: ms));
     bool stopped() => !mounted || id != run;
     final words = text.text
@@ -251,6 +264,7 @@ class _HomeState extends State<Home> {
       }
       final r = w.contains('+') ? 2 : w.contains('_') ? 0 : 1;
       final s = strings.firstWhere((s) => s.r == r && s.n == n);
+      setState(() => pos = index++);
       Future<void> hit(double v) async {
         show(s, hand++ % 2 == 0 ? '| دست راست' : '| دست چپ');
         await pluck(s, v);
@@ -273,6 +287,9 @@ class _HomeState extends State<Home> {
         await wait(beat);
       }
     }
+    if (stopped()) return;
+    setState(() => pos = -1);
+    if (loop && index > 0) await play();
   }
 
   Future<void> fromAudio() async {
@@ -368,118 +385,7 @@ class _HomeState extends State<Home> {
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: const Color(0xFF131017),
-        resizeToAvoidBottomInset: false,
-        body: SafeArea(
-          child: Column(children: [
-            SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-              DropdownButton<String>(
-                value: kook,
-                items: [for (final k in kooks.keys) DropdownMenuItem(value: k, child: Text(k))],
-                onChanged: (k) => setState(() {
-                  kook = k!;
-                  for (final s in strings) {
-                    s.off = kooks[k]![s.n] ?? 0;
-                  }
-                }),
-              ),
-              FilterChip(label: const Text('تنظیم کوک'), selected: editing, onSelected: (v) => setState(() => editing = v)),
-              TextButton(onPressed: editNotes, child: const Text('نت‌ها')),
-              DropdownButton<String>(
-                value: meter,
-                items: [for (final m in const ['6/8', '4/4', '3/4', '2/4']) DropdownMenuItem(value: m, child: Text('وزن $m'))],
-                onChanged: (v) => setState(() => meter = v!),
-              ),
-              DropdownButton<int>(
-                value: arp,
-                items: const [
-                  DropdownMenuItem(value: 1, child: Text('آرپژ بالا')),
-                  DropdownMenuItem(value: 2, child: Text('آرپژ شکسته')),
-                  DropdownMenuItem(value: 0, child: Text('بدون همراهی')),
-                ],
-                onChanged: (v) => setState(() => arp = v!),
-              ),
-              TextButton(onPressed: fromAudio, child: const Text('آهنگ به نت')),
-              TextButton(onPressed: shareXml, child: const Text('خروجی MusicXML')),
-              TextButton(onPressed: fromSheet, child: const Text('نت به آهنگ')),
-              TextButton(
-                onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => Directionality(
-                            textDirection: TextDirection.rtl,
-                            child: LessonPage(
-                                onPluck: (r, n, [v = 1.0]) =>
-                                    pluck(strings.firstWhere((s) => s.r == r && s.n == n), v))))),
-                child: const Text('آموزش سنتور'),
-              ),
-              TextButton(
-                onPressed: () {
-                  run++;
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => Directionality(
-                              textDirection: TextDirection.rtl,
-                              child: CoursePage(
-                                  strings: strings,
-                                  onPluck: (r, n, [v = 1.0]) =>
-                                      pluck(strings.firstWhere((s) => s.r == r && s.n == n), v)))));
-                },
-                child: const Text('مسیر آموزش'),
-              ),
-              TextButton(
-                onPressed: () {
-                  run++;
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => Directionality(
-                              textDirection: TextDirection.rtl,
-                              child: PlayAlongPage(text: text.text, bpm: bpm, strings: strings))));
-                },
-                child: const Text('با من بنواز'),
-              ),
-              TextButton(
-                onPressed: () {
-                  run++;
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const Directionality(
-                              textDirection: TextDirection.rtl, child: GamePage())));
-                },
-                child: const Text('بازی ملودی‌ها'),
-              ),
-              IconButton(tooltip: 'پخش', onPressed: play, icon: const Icon(Icons.play_arrow)),
-              IconButton(tooltip: 'توقف', onPressed: () => run++, icon: const Icon(Icons.stop)),
-              SizedBox(width: 150, child: Slider(value: bpm, min: 40, max: 160, onChanged: (v) => setState(() => bpm = v))),
-            ])),
-            Text(info),
-            Expanded(
-              // crop the empty margins and fill the whole area
-              child: FittedBox(
-                fit: BoxFit.fill,
-                child: SizedBox(
-                  width: 980,
-                  height: 355,
-                  child: Stack(children: [
-                    Positioned(
-                      left: -50,
-                      top: -20,
-                      child: Listener(
-                        onPointerDown: (e) => tap(e.localPosition),
-                        child: CustomPaint(size: const Size(1080, 399), painter: SanturPainter(active)),
-                      ),
-                    ),
-                  ]),
-                ),
-              ),
-            ),
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) => studio();
 }
 
 class SanturPainter extends CustomPainter {
