@@ -653,10 +653,22 @@ class _LessonPageState extends State<LessonPage> with SingleTickerProviderStateM
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: AspectRatio(
-                  aspectRatio: 480 / 300,
-                  child: CustomPaint(painter: GripPainter(variant: grip)),
-                ),
+                child: grip == 0
+                    ? AspectRatio(
+                        aspectRatio: 1344 / 756,
+                        child: Container(
+                          color: const Color(0xFFF4EFE8),
+                          padding: const EdgeInsets.all(6),
+                          child: Image.asset('assets/media/grip_real.png',
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => const Center(
+                                  child: Text('جای عکس: assets/media/grip_real.png', style: TextStyle(color: Colors.black54)))),
+                        ),
+                      )
+                    : AspectRatio(
+                        aspectRatio: 480 / 300,
+                        child: CustomPaint(painter: GripPainter(variant: grip)),
+                      ),
               ),
             ),
           ),
