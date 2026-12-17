@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
-import 'rest_lab.dart';
-import 'meter_lab.dart';
+import 'handpics.dart';
+import 'lesson_durations.dart';
+import 'lesson_counting.dart';
+import 'lesson_meter.dart';
+import 'lesson_rest_melody.dart';
+import 'lesson_santur.dart';
+import 'lesson_tones.dart';
 
 /// تصویرهای «مسیر آموزش»: شمارهٔ نکته -> تصویری که زیر آن می‌آید.
 const _notes = 'نت‌خوانی: نام نت‌ها و علامت‌ها';
@@ -10,24 +15,29 @@ const _meter = 'میزان و ضرب (۲/۴، ۳/۴، ۴/۴)';
 const _compound = 'میزان مرکب: ۶/۸، ۱۲/۸ و ۵/۸';
 const _rhythm = 'ریتم حرفه‌ای: سه‌گانه، سنکوپ و پیش‌ضرب';
 
-List<Widget> lessonFigures(String lesson, int point, [void Function(int row, int note, [double volume])? onPluck]) => [
+List<Widget> lessonFigures(String lesson, int point) => [
       if (lesson == 'نشستن و قرارگیری بدن' && point == 1) const _PhotoFigure('assets/media/posture.png', 'نشستن درست (از پهلو)'),
-      if (lesson == 'گرفتن مضراب' && point == 0) const _Figure(_Music(_grip, 360), 'طرح ساده از گرفتن مضراب', height: 360),
-      if (lesson == 'حرکت صحیح مچ و دست' && point == 1) const _Figure(_Music(_wrist, 360), 'حرکت از مچ، ساعد ثابت', height: 360),
+      if (lesson == 'گرفتن مضراب' && point == 0) const _PhotoFigure('assets/media/grip_real.png', 'گرفتن مضراب'),
+      if (lesson == 'حرکت صحیح مچ و دست' && point == 1) _Figure(_WristPhoto(), 'حرکت از مچ، ساعد ثابت', height: 360),
       if (lesson == 'ضربه‌های راست و چپ' && point == 1) const _Figure(_Music(_hands, 320), 'یکی‌درمیان', height: 320),
       if (lesson == _notes && point == 1) const _Figure(_Music(_scale, 380), 'نت‌ها روی حامل (از چپ به راست بخوان)', height: 380),
+      if (lesson == _notes && point == 1) const LessonSantur(),
       if (lesson == _notes && point == 3) const _Figure(_Music(_accidentals, 300), 'علامت‌های تغییردهنده', height: 300),
+      if (lesson == _notes && point == 3) const LessonTones(),
       if (lesson == _lengths && point == 1) const _Figure(_Music(_values, 340), 'شکل هر نت و تعداد ضرب', height: 340),
+      if (lesson == _lengths && point == 1) const LessonDurations(),
       if (lesson == _lengths && point == 2) const _Figure(_Music(_halves, 440), 'هر ردیف، نصف ردیف بالایی', height: 440),
       if (lesson == _lengths && point == 5) const _Figure(_Music(_dotTie, 300), 'نقطه و خط پیوند', height: 300),
       if (lesson == _lengths && point == 6) const _Figure(_Music(_beams, 300), 'پرچم و بند', height: 300),
+      if (lesson == _lengths && point == 6) const LessonCounting(),
       if (lesson == _rests && point == 0) const _Figure(_Music(_restValues, 340), 'شکل هر سکوت و تعداد ضرب', height: 340),
-      if (lesson == _rests && point == 3) RestLab(onPluck: onPluck),
+      if (lesson == _rests && point == 0) const LessonRests(),
+      if (lesson == _rests && point == 0) const LessonRestMelody(),
       if (lesson == _rests && point == 1) const _Figure(_Music(_restPlace, 300), 'جای سکوت گرد و سفید', height: 300),
       if (lesson == _meter && point == 0) const _Figure(_Music(_bars, 320), 'خط میزان', height: 320),
       if (lesson == _meter && point == 1) const _Figure(_Music(_signature, 300), 'معنی کسر میزان', height: 300),
       if (lesson == _meter && point == 3) const _Figure(_Music(_strength, 320), 'قدرت ضرب‌ها در ۴/۴', height: 320),
-      if (lesson == _compound && point == 6) MeterLab(onPluck: onPluck),
+      if (lesson == _meter && point == 3) const LessonMeter(),
       if (lesson == _compound && point == 1) const _Figure(_Music(_sixEight, 300), '۶/۸: دو گروه سه‌تایی', height: 300),
       if (lesson == _compound && point == 3) const _Figure(_Music(_compare, 440), 'تفاوت ۳/۴ و ۶/۸', height: 440),
       if (lesson == _compound && point == 5) const _Figure(_Music(_fiveEight, 300), '۵/۸ به شکل ۲+۳', height: 300),
@@ -96,6 +106,53 @@ class _Figure extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// «حرکت از مچ»: ساعد ثابت، دست واقعی حول مچ بالا و پایین می‌رود
+class _WristPhoto extends CustomPainter {
+  _WristPhoto() : super(repaint: RealHands.ready) {
+    RealHands.load();
+  }
+
+  @override
+  bool shouldRepaint(_WristPhoto old) => false;
+
+  @override
+  void paint(Canvas c, Size size) {
+    c.scale(size.width / 1080);
+    c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, 1080, 360), const Radius.circular(16)),
+        Paint()..color = const Color(0xFF1D1924));
+    final p = _Pen(c);
+    if (!RealHands.hasSide) {
+      _wrist(p); // تا بارگذاری عکس، همان نقاشی ساده
+      return;
+    }
+    const k = 1.5, armRot = -.12, down = 0.0, up = -.42;
+    const w = Offset(560, 170);
+    final tipDown = RealHands.sideAt(w, down, k, RealHands.sideTip);
+    final tipUp = RealHands.sideAt(w, up, k, RealHands.sideTip);
+    // سیم
+    c.drawLine(Offset(690, tipDown.dy + 4), Offset(1050, tipDown.dy + 4), p.stroke(5, const Color(0xFFCBC7D1)));
+    // دست در بالاترین نقطه (کم‌رنگ)، سپس ساعد و دست در لحظهٔ برخورد
+    RealHands.paintSide(c, wrist: w, armRot: armRot, handRot: up, k: k, alpha: 90, drawArm: false);
+    RealHands.paintSide(c, wrist: w, armRot: armRot, handRot: down, k: k);
+    // آستین
+    final cuff = RealHands.sideAt(w, armRot, k, RealHands.sideCuff);
+    final far = cuff + (cuff - w) / (cuff - w).distance * 330;
+    c.drawLine(
+        far,
+        cuff,
+        Paint()
+          ..color = const Color(0xFF3B3550)
+          ..strokeWidth = 170
+          ..strokeCap = StrokeCap.butt);
+    c.drawCircle(w, 14, Paint()..color = Colors.redAccent);
+    c.drawArc(Rect.fromCircle(center: w, radius: 262), -.04, .46, false, p.stroke(6, Colors.lightGreen));
+    p.text('مچ: محور حرکت', 450, 318, Colors.redAccent);
+    p.text('ساعد آرام', 250, 55, Colors.white);
+    p.text('بالا', tipUp.dx + 10, tipUp.dy - 60);
+    p.text('برگشت از روی سیم', 880, 325, Colors.white);
+  }
 }
 
 class _Santur extends CustomPainter {
