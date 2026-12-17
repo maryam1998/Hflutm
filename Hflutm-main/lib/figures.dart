@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'rest_lab.dart';
+import 'meter_lab.dart';
 
 /// تصویرهای «مسیر آموزش»: شمارهٔ نکته -> تصویری که زیر آن می‌آید.
 const _notes = 'نت‌خوانی: نام نت‌ها و علامت‌ها';
@@ -26,6 +27,7 @@ List<Widget> lessonFigures(String lesson, int point, [void Function(int row, int
       if (lesson == _meter && point == 0) const _Figure(_Music(_bars, 320), 'خط میزان', height: 320),
       if (lesson == _meter && point == 1) const _Figure(_Music(_signature, 300), 'معنی کسر میزان', height: 300),
       if (lesson == _meter && point == 3) const _Figure(_Music(_strength, 320), 'قدرت ضرب‌ها در ۴/۴', height: 320),
+      if (lesson == _compound && point == 6) MeterLab(onPluck: onPluck),
       if (lesson == _compound && point == 1) const _Figure(_Music(_sixEight, 300), '۶/۸: دو گروه سه‌تایی', height: 300),
       if (lesson == _compound && point == 3) const _Figure(_Music(_compare, 440), 'تفاوت ۳/۴ و ۶/۸', height: 440),
       if (lesson == _compound && point == 5) const _Figure(_Music(_fiveEight, 300), '۵/۸ به شکل ۲+۳', height: 300),
