@@ -82,7 +82,7 @@ class _CourseState extends State<CoursePage> {
   int at = 0;
   Set<String> done = {};
   List<Stage> all = stages;
-  Map<int, List> quiz = {}, photos = {};
+  Map<int, List> quiz = {}, photos = {}, pro = {};
   Map<String, int> scores = {};
   List<String> history = [];
 
@@ -91,6 +91,7 @@ class _CourseState extends State<CoursePage> {
     final list = [...stages];
     quiz = {};
     photos = {};
+    pro = {};
     try {
       final data = jsonDecode(await rootBundle.loadString('assets/lessons.json'));
       for (final m in data['items']) {
@@ -105,6 +106,7 @@ class _CourseState extends State<CoursePage> {
             drills: {...s.drills, ...Map<String, String>.from(m['drills'] ?? {})});
         (quiz[i] ??= []).addAll(m['quiz'] ?? []);
         (photos[i] ??= []).addAll(m['photos'] ?? []);
+        (pro[i] ??= []).addAll(m['pro'] ?? []);
       }
     } catch (e) {
       debugPrint('lessons.json: $e');
@@ -116,9 +118,10 @@ class _CourseState extends State<CoursePage> {
       for (var i = 0; i < list.length; i++)
         if (!learningOrder.contains(i)) i,
     ];
-    final oldQuiz = quiz, oldPhotos = photos;
+    final oldQuiz = quiz, oldPhotos = photos, oldPro = pro;
     quiz = {for (var n = 0; n < order.length; n++) if (oldQuiz[order[n]] != null) n: oldQuiz[order[n]]!};
     photos = {for (var n = 0; n < order.length; n++) if (oldPhotos[order[n]] != null) n: oldPhotos[order[n]]!};
+    pro = {for (var n = 0; n < order.length; n++) if (oldPro[order[n]] != null) n: oldPro[order[n]]!};
     final sorted = [for (final i in order) list[i]];
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
@@ -247,6 +250,22 @@ class _CourseState extends State<CoursePage> {
                     child: Text(s.points[n], style: const TextStyle(fontSize: 16, height: 1.7))),
                 ...lessonFigures(s.title, n, widget.onPluck),
               ],
+              // توضیح دقیق‌تر برای کسانی که اصطلاح‌ها را می‌خواهند (مبتدی لازم نیست باز کند)
+              if ((pro[at] ?? []).isNotEmpty)
+                Theme(
+                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    key: ValueKey('pro$at'),
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('توضیح دقیق‌تر / حرفه‌ای', style: TextStyle(color: Color(0xFFFFBE33))),
+                    children: [
+                      for (final t in pro[at]!)
+                        Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Text('$t', style: const TextStyle(fontSize: 15, height: 1.7, color: Colors.white70))),
+                    ],
+                  ),
+                ),
               const SizedBox(height: 16),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final k in s.links) link(k),
